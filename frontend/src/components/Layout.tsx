@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { api, type SystemStatus, type Proposal } from '../services/api'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
-import { LayoutDashboard, Bot, Search, Briefcase, FileUser, FolderKanban, CalendarClock, Workflow, BarChart3, Settings, Bell, Mic, Cpu, HardDrive, ShieldCheck, Menu, X, FileText, Mail, Wand2, Radio, Download, Smartphone, Moon, Sun} from 'lucide-react'
+import { LayoutDashboard, Bot, Search, Briefcase, FileUser, FolderKanban, CalendarClock, Workflow, BarChart3, Settings, Bell, Mic, Cpu, HardDrive, ShieldCheck, Menu, X, FileText, Mail, Wand2, Radio, Download, Smartphone, Moon, Sun, RefreshCw} from 'lucide-react'
 
 let installPrompt: any = null
 
@@ -23,7 +23,6 @@ const nav = [
   { to: '/interviews', label: 'Interview Tracker', short: 'Interviews', icon: CalendarClock },
   { to: '/automation', label: 'Automation Center', short: 'Automation', icon: Workflow },
   { to: '/analytics', label: 'Analytics', short: 'Stats', icon: BarChart3 },
-  { to: '/openjarvis', label: 'OpenJarvis', short: 'OpenJ', icon: Bot },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
 ]
 
@@ -124,6 +123,12 @@ export default function Layout() {
     } catch { }
   }
 
+  function reloadApp() {
+    setAllPages(false)
+    setOpen(false)
+    window.location.reload()
+  }
+
   function onSearch(e: React.FormEvent) {
     e.preventDefault()
     if (!q.trim()) return
@@ -158,9 +163,11 @@ export default function Layout() {
                 )
               })}
             </nav>
-            <div className="p-3 border-t border-[var(--border-soft)] text-[11px] text-[var(--muted)] space-y-1">
-              <div className="flex items-center justify-between"><span>AI</span><span className={ollamaOk ? 'text-emerald-300' : 'text-amber-300'}>{status?.model || 'local'}</span></div>
-              <div className="flex items-center justify-between"><span>Approvals</span><span className={pending ? 'text-amber-300' : 'text-slate-400'}>{pending} pending</span></div>
+            <div className="p-3 border-t border-[var(--border-soft)]">
+              <button onClick={reloadApp} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-300/85 border border-transparent hover:bg-white/5 hover:text-white transition">
+                <RefreshCw size={16} className="opacity-90" />
+                <span>Reload app</span>
+              </button>
             </div>
           </div>
         </aside>
@@ -236,9 +243,14 @@ export default function Layout() {
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
             <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-[var(--border-soft)] bg-[#0b1b2e]/95">
               <div className="text-sm font-medium text-cyan-100">All pages</div>
-              <button onClick={() => setAllPages(false)} className="p-2 rounded-lg text-[var(--muted)] hover:text-cyan-200" aria-label="Close">
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-1">
+                <button onClick={reloadApp} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 text-cyan-200 text-xs" aria-label="Reload app">
+                  <RefreshCw size={14} /><span>Reload</span>
+                </button>
+                <button onClick={() => setAllPages(false)} className="p-2 rounded-lg text-[var(--muted)] hover:text-cyan-200" aria-label="Close">
+                  <X size={18} />
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2 p-3">
               {nav.map((item) => {

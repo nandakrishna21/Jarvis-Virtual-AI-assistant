@@ -8,10 +8,18 @@ export default function SystemMonitor() {
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    const load = () => api.get<SystemStatus>('/system/status').then(setStatus).catch((e: Error) => setError(e.message))
+    const load = () => {
+      if (document.hidden) return
+      api.get<SystemStatus>('/system/status').then(setStatus).catch((e: Error) => setError(e.message))
+    }
     load()
-    const timer = setInterval(load, 5000)
-    return () => clearInterval(timer)
+    const timer = window.setInterval(load, 10000)
+    const onVisible = () => { if (!document.hidden) load() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   async function unload() {

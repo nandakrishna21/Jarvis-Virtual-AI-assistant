@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { api, type ChatResponse, type Proposal } from '../services/api'
+import { api, type ChatResponse, type Greeting, type Proposal, type SystemStatus } from '../services/api'
 import ApprovalCard from '../components/jarvis/ApprovalCard'
-import { Send, Mic, Bot, User, Minus, Maximize2, Minimize2, ExternalLink, CloudSun } from 'lucide-react'
+import { useAppSelector } from '../store/hooks'
+import { Send, Mic, Bot, User, Minus, Maximize2, Minimize2, ExternalLink, CloudSun, Copy, Check, RotateCcw, Sparkles } from 'lucide-react'
 
 type Msg = {
   role: 'user' | 'assistant'
@@ -12,6 +13,8 @@ type Msg = {
   openUrl?: string
   openLabel?: string
   weather?: any
+  elapsedMs?: number
+  at?: number
 }
 
 type Size = 'sm' | 'md' | 'lg'
@@ -22,19 +25,64 @@ const SIZES: { key: Size; label: string; height: string; maxWidth: string }[] = 
   { key: 'lg', label: 'L', height: 'h-[calc(100dvh-120px)] min-h-[360px]', maxWidth: '' },
 ]
 
+const DEFAULT_GREETING = 'I am JARVIS. Ask me to find jobs, analyze your resume, prepare applications, run automations, check the weather, or open YouTube. I will ask for your approval before taking any action.'
+
+const DEFAULT_QUICK = [
+  { label: 'Find Python backend jobs', command: 'Find Python backend jobs in India' },
+  { label: 'Analyze my resume', command: 'Analyze my resume' },
+  { label: 'Pending approvals', command: 'Show pending approvals' },
+  { label: "Today's report", command: "Generate today's report" },
+]
+
+const INTENT_LABELS: Record<string, string> = {
+  system: 'System scan',
+  tasks: 'Task manager',
+  gmail: 'Gmail agent',
+  news: 'Hiring news',
+  study: 'Study coach',
+  developer: 'Developer agent',
+  files: 'File analyst',
+  automation: 'Automation',
+  interview: 'Interview tracker',
+  approvals: 'Approvals',
+  documents: 'Document studio',
+  resume_generator: 'Resume generator',
+  resume: 'Resume intelligence',
+  report: 'Analytics',
+  jobs: 'Job discovery',
+  chat: 'General chat',
+  weather: 'Weather',
+  open_site: 'Browser',
+  task_action: 'Task action',
+  application: 'Application agent',
+}
+
+function intentLabel(intent?: string) {
+  if (!intent) return ''
+  return INTENT_LABELS[intent] || intent.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function shortModel(model?: string) {
+  if (!model) return ''
+  const tail = model.split('/').pop() || model
+  return tail.length > 30 ? `${tail.slice(0, 28)}...` : tail
+}
+
 export default function Assistant() {
   const location = useLocation() as any
-  const [messages, setMessages] = useState<Msg[]>([
-    { role: 'assistant', text: 'I am JARVIS. Ask me to find jobs, analyze your resume, prepare applications, run automations, check the weather, or open YouTube. I will ask for your approval before taking any action.' }
-  ])
+  const status = useAppSelector((s) => s.app.status) as SystemStatus | null
+  const [messages, setMessages] = useState<Msg[]>([{ role: 'assistant', text: DEFAULT_GREETING }])
+  const [greeting, setGreeting] = useState<Greeting | null>(null)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState(false)
   const [minimized, setMinimized] = useState(false)
   const [maximized, setMaximized] = useState(false)
   const [size, setSize] = useState<Size>('md')
+  const [copied, setCopied] = useState<number | null>(null)
   const recRef = useRef<any>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
   useEffect(() => {
@@ -44,11 +92,35 @@ export default function Assistant() {
     return () => clearTimeout(id)
   }, [location])
 
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const g = await api.get<Greeting>('/assistant/greeting')
+        if (!alive) return
+        setGreeting(g)
+        setMessages((m) => (
+          m.length === 1 && m[0].role === 'assistant' && m[0].text === DEFAULT_GREETING
+            ? [{ role: 'assistant', text: g.message || DEFAULT_GREETING, at: Date.now() }]
+            : m
+        ))
+      } catch { /* greeting is optional */ }
+    }
+    const timer = window.setTimeout(load, 0)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [])
+
+  const provider = status?.llm?.active || status?.llm?.provider || 'ollama'
+  const model = status?.llm?.models?.[provider] || status?.model || ''
+  const aiOk = status?.ai_ok ?? !!status?.ollama?.ok
+  const isLocal = provider === 'ollama'
+
   async function send(text?: string) {
     const msg = (text ?? input).trim()
     if (!msg || busy) return
     setInput('')
-    setMessages((m) => [...m, { role: 'user', text: msg }])
+    const started = performance.now()
+    setMessages((m) => [...m, { role: 'user', text: msg, at: Date.now() }])
     setBusy(true)
     try {
       const res = await api.post<ChatResponse>('/assistant/chat', { message: msg })
@@ -61,10 +133,44 @@ export default function Assistant() {
         openUrl: res?.open_url,
         openLabel: res?.open_label,
         weather: res?.weather,
+        elapsedMs: Math.round(performance.now() - started),
+        at: Date.now(),
       }])
     } catch (e: any) {
-      setMessages((m) => [...m, { role: 'assistant', text: e?.message || 'Request failed.' }])
-    } finally { setBusy(false) }
+      setMessages((m) => [...m, {
+        role: 'assistant',
+        text: e?.message || 'Request failed.',
+        elapsedMs: Math.round(performance.now() - started),
+        at: Date.now(),
+      }])
+    } finally {
+      setBusy(false)
+      window.setTimeout(() => inputRef.current?.focus(), 0)
+    }
+  }
+
+  function newChat() {
+    setMessages([{ role: 'assistant', text: greeting?.message || DEFAULT_GREETING, at: Date.now() }])
+    setInput('')
+    setCopied(null)
+    window.setTimeout(() => inputRef.current?.focus(), 0)
+  }
+
+  async function copyMessage(index: number, text: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const el = document.createElement('textarea')
+        el.value = text
+        document.body.appendChild(el)
+        el.select()
+        document.execCommand('copy')
+        el.remove()
+      }
+      setCopied(index)
+      window.setTimeout(() => setCopied((c) => (c === index ? null : c)), 1500)
+    } catch { /* clipboard blocked */ }
   }
 
   function toggleMic() {
@@ -83,16 +189,24 @@ export default function Assistant() {
   const frameClass = maximized
     ? 'fixed inset-4 z-[80] h-auto'
     : `${preset.height} ${preset.maxWidth}`
+  const quickCommands = greeting?.quick_commands?.length ? greeting.quick_commands : DEFAULT_QUICK
 
   return (
     <div className={`${frameClass} ${minimized ? 'h-auto' : ''} flex flex-col glass-strong rounded-2xl overflow-hidden transition-all duration-200`}>
       <div className="px-3 sm:px-4 py-2 border-b border-[var(--border-soft)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Bot size={15} className="text-cyan-300 shrink-0" />
-          <div className="text-sm font-medium text-cyan-100 truncate">AI Assistant</div>
-          {!minimized && <span className="hidden md:inline text-[11px] text-[var(--muted)] truncate">Approval required before actions · Local mode</span>}
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-cyan-100 truncate">AI Assistant</div>
+            <div className="flex items-center gap-1.5 text-[10px] text-[var(--muted)] truncate">
+              <span className={`inline-block w-1.5 h-1.5 rounded-full ${aiOk ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              <span>{aiOk ? (isLocal ? 'Local model' : 'Cloud model') : 'AI offline'}</span>
+              {model && <><span>·</span><span className="truncate max-w-[170px]" title={model}>{shortModel(model)}</span></>}
+            </div>
+          </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <button onClick={newChat} disabled={busy} className="p-1 rounded-md hover:bg-white/10 text-[var(--muted)] hover:text-cyan-200 disabled:opacity-40" title="New chat" aria-label="Start a new chat"><RotateCcw size={14}/></button>
           <div className="flex items-center rounded-md border border-[var(--border-soft)] overflow-hidden">
             {SIZES.map((s) => (
               <button
@@ -142,19 +256,76 @@ export default function Assistant() {
                 </button>
               )}
               {m.proposal && <ApprovalCard proposal={m.proposal} onResolved={(p) => setMessages((ms) => ms.map((x, idx) => idx===i ? { ...x, proposal: p } : x))} />}
-              {m.intent && m.role==='assistant' && <div className="mt-1 text-[10px] text-[var(--muted)]">intent: {m.intent}</div>}
+              {m.role==='assistant' && (m.intent || m.elapsedMs || m.at) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-[var(--muted)]">
+                  {m.intent && <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2 py-0.5 text-cyan-200"><Sparkles size={10}/>{intentLabel(m.intent)}</span>}
+                  {typeof m.elapsedMs === 'number' && <span>{m.elapsedMs} ms</span>}
+                  {m.at && <span>{new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+                  <button type="button" onClick={() => copyMessage(i, m.text)} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/10 hover:text-cyan-200">
+                    {copied === i ? <Check size={10}/> : <Copy size={10}/>} {copied === i ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              )}
             </div>
             {m.role==='user' && <div className="w-7 h-7 rounded-full bg-white/10 border border-[var(--border-soft)] flex items-center justify-center text-slate-300 flex-shrink-0"><User size={14}/></div>}
           </div>
         ))}
-        {busy && <div className="text-xs text-[var(--muted)] pl-10">JARVIS is preparing a response...</div>}
+        {messages.length === 1 && !busy && (
+          <div className="pl-10 space-y-2">
+            <div className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">Try asking</div>
+            <div className="flex flex-wrap gap-2">
+              {quickCommands.slice(0, 6).map((q) => (
+                <button key={q.command} onClick={() => send(q.command)} className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/20">
+                  {q.label}
+                </button>
+              ))}
+            </div>
+            {greeting?.stats && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-[var(--muted)]">
+                <span>{greeting.stats.jobs_discovered} jobs indexed</span>
+                <span>·</span>
+                <span>{greeting.stats.high_match} high matches</span>
+                <span>·</span>
+                <span>{greeting.pending_approvals} pending approvals</span>
+              </div>
+            )}
+          </div>
+        )}
+        {busy && (
+          <div className="flex gap-3 justify-start">
+            <div className="w-7 h-7 rounded-full bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-cyan-300 flex-shrink-0"><Bot size={14}/></div>
+            <div className="rounded-xl px-3.5 py-2.5 bg-white/5 border border-[var(--border-soft)]">
+              <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                <span className="flex gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-bounce" style={{ animationDelay: '-0.15s' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-bounce" style={{ animationDelay: '-0.3s' }} />
+                </span>
+                JARVIS is routing your request...
+              </div>
+            </div>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
       <div className="p-3 border-t border-[var(--border-soft)] bg-black/10">
-        <div className="flex gap-2">
-          <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key==='Enter' && !e.shiftKey && send()} placeholder="Message JARVIS..." className="flex-1 px-3 py-2.5 rounded-lg text-sm" />
-          <button onClick={toggleMic} className={`px-3 rounded-lg border ${listening ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-[var(--border-soft)] text-[var(--muted)]'}`} title="Voice"><Mic size={16}/></button>
-          <button onClick={() => send()} disabled={busy} className="px-4 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 flex items-center gap-2 text-sm"><Send size={15}/> Send</button>
+        <div className="flex gap-2 items-end">
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+            placeholder="Message JARVIS..."
+            rows={1}
+            maxLength={4000}
+            className="flex-1 px-3 py-2.5 rounded-lg text-sm resize-none max-h-32 min-h-[44px]"
+          />
+          <button onClick={toggleMic} className={`px-3 h-[44px] rounded-lg border ${listening ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-[var(--border-soft)] text-[var(--muted)]'}`} title="Voice"><Mic size={16}/></button>
+          <button onClick={() => send()} disabled={busy} className="px-4 h-[44px] rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 flex items-center gap-2 text-sm"><Send size={15}/> Send</button>
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[var(--muted)]">
+          <span>JARVIS can make mistakes. Review before approving actions.</span>
+          {input.length > 0 && <span>{input.length}/4000</span>}
         </div>
       </div>
       </>}

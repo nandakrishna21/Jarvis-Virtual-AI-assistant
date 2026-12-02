@@ -25,6 +25,9 @@ if ('serviceWorker' in navigator) {
       })
       let refreshing = false
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; window.location.reload() } })
+      const checkForUpdate = () => { if (!document.hidden) reg.update().catch(() => undefined) }
+      document.addEventListener('visibilitychange', checkForUpdate)
+      setInterval(checkForUpdate, 60_000)
     } catch {
       /* service workers need https or localhost; the app still works without it */
     }

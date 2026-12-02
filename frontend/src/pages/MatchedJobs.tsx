@@ -59,28 +59,32 @@ export default function MatchedJobs() {
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    const params = new URLSearchParams({
-      min_score: String(min),
-      limit: '50',
-      sort,
-      remote_only: String(remoteOnly),
-      hide_irrelevant: String(hideIrrelevant),
-    })
-    if (debouncedQ.trim()) params.set('q', debouncedQ.trim())
-    if (source) params.set('source', source)
-    api.get<any>(`/jobs/matched?${params.toString()}`)
-      .then(r => {
-        if (!active) return
-        const list = r?.jobs || []
-        setJobs(list)
-        setStats(r?.stats || {})
-        setSources(r?.sources || [])
-        setSelected(prev => prev.filter(id => list.some((j: any) => j.job_id === id)))
+    const run = () => {
+      if (!active) return
+      setLoading(true)
+      const params = new URLSearchParams({
+        min_score: String(min),
+        limit: '50',
+        sort,
+        remote_only: String(remoteOnly),
+        hide_irrelevant: String(hideIrrelevant),
       })
-      .catch((e: any) => { if (active) setMsg(e?.message || 'Failed to load matches') })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+      if (debouncedQ.trim()) params.set('q', debouncedQ.trim())
+      if (source) params.set('source', source)
+      api.get<any>(`/jobs/matched?${params.toString()}`)
+        .then(r => {
+          if (!active) return
+          const list = r?.jobs || []
+          setJobs(list)
+          setStats(r?.stats || {})
+          setSources(r?.sources || [])
+          setSelected(prev => prev.filter(id => list.some((j: any) => j.job_id === id)))
+        })
+        .catch((e: any) => { if (active) setMsg(e?.message || 'Failed to load matches') })
+        .finally(() => { if (active) setLoading(false) })
+    }
+    const timer = window.setTimeout(run, 0)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [min, debouncedQ, source, sort, remoteOnly, hideIrrelevant, reloadKey])
 
   useEffect(() => {

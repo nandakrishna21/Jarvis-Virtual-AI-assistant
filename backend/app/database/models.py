@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Boolean
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, ForeignKey, Boolean, Index
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
 
@@ -315,3 +315,44 @@ class AppSetting(Base):
     key = Column(String, nullable=False, unique=True)
     value = Column(Text)
     updated_at = Column(DateTime, default=datetime.utcnow)
+
+# Hot-path indexes. Existing databases receive them via _ensure_indexes() in
+# session.py; new databases get them from create_all().
+Index("ix_jobs_created_at", Job.created_at)
+Index("ix_jobs_source", Job.source)
+Index("ix_jobs_company", Job.company)
+Index("ix_job_matches_job_id", JobMatch.job_id)
+Index("ix_job_matches_resume_id", JobMatch.resume_id)
+Index("ix_applications_status", Application.status)
+Index("ix_applications_job_id", Application.job_id)
+Index("ix_application_history_application_id", ApplicationHistory.application_id)
+Index("ix_approvals_status", Approval.status)
+Index("ix_emails_received_at", Email.received_at)
+Index("ix_emails_category", Email.category)
+Index("ix_email_drafts_status", EmailDraft.status)
+Index("ix_email_drafts_email_id", EmailDraft.email_id)
+Index("ix_email_approvals_status", EmailApproval.status)
+Index("ix_hiring_news_is_current", HiringNews.is_current)
+Index("ix_hiring_news_posting_date", HiringNews.posting_date)
+Index("ix_tasks_status", Task.status)
+Index("ix_tasks_due_date", Task.due_date)
+Index("ix_tasks_category", Task.category)
+Index("ix_reminders_status", Reminder.status)
+Index("ix_reminders_remind_at", Reminder.remind_at)
+Index("ix_schedules_enabled", Schedule.enabled)
+Index("ix_schedules_job_type", Schedule.job_type)
+Index("ix_action_proposals_status", ActionProposal.status)
+Index("ix_action_proposals_action_type", ActionProposal.action_type)
+Index("ix_action_proposals_created_at", ActionProposal.created_at)
+Index("ix_interviews_status", Interview.status)
+Index("ix_interviews_interview_date", Interview.interview_date)
+Index("ix_notifications_is_read", Notification.is_read)
+Index("ix_notifications_created_at", Notification.created_at)
+Index("ix_resume_sections_resume_id", ResumeSection.resume_id)
+Index("ix_resume_sections_section_type", ResumeSection.section_type)
+Index("ix_document_versions_resume_id", DocumentVersion.resume_id)
+Index("ix_document_versions_job_id", DocumentVersion.job_id)
+Index("ix_document_versions_doc_type", DocumentVersion.doc_type)
+Index("ix_document_versions_created_at", DocumentVersion.created_at)
+Index("ix_agent_runs_created_at", AgentRun.created_at)
+Index("ix_workflow_runs_created_at", WorkflowRun.created_at)

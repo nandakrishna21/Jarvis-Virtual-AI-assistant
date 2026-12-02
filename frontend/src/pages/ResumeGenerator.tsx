@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api } from '../services/api'
+import DocumentDownloads from '../components/DocumentDownloads'
+import { emptyDetails } from '../store/slices/resumeSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
-import { Wand2, FileText, Download, RefreshCw, Sparkles, AlertTriangle, Check, Plus, X, Save, User } from 'lucide-react'
+import { Wand2, FileText, RefreshCw, Sparkles, AlertTriangle, Check, Plus, X, Save, User } from 'lucide-react'
 
 type Group = 'experience' | 'education' | 'projects'
 
@@ -71,11 +73,17 @@ export default function ResumeGenerator() {
   }
 
   async function saveDetails() {
-    if (!resumeId) { setMsg('Upload a resume first (Resume Intelligence page).'); return }
     setBusy(true); setMsg(null)
     dispatch({ type: 'resume/saving', payload: true })
     try {
-      const r = await api.put<any>(`/resumes/${resumeId}/details`, details)
+      let rid = resumeId
+      if (!rid) {
+        const created = await api.post<any>('/resumes/scratch')
+        if (created?.error) throw new Error(created.error)
+        rid = created.resume.id
+        dispatch({ type: 'resume/load', payload: { resumeId: rid, details } })
+      }
+      const r = await api.put<any>(`/resumes/${rid}/details`, details)
       if (r?.error) {
         dispatch({ type: 'resume/error', payload: r.error })
         setMsg(r.error)
@@ -88,6 +96,23 @@ export default function ResumeGenerator() {
     } catch(e:any){
       dispatch({ type: 'resume/error', payload: e?.message||'Could not save details' })
       setMsg(e?.message||'Could not save details')
+    }
+    finally { setBusy(false) }
+  }
+
+  async function startScratch() {
+    const hasContent = !!resumeId || !!details.name || !!details.email || !!details.summary ||
+      details.skills.length > 0 || details.experience.length > 0 ||
+      details.education.length > 0 || details.projects.length > 0
+    if (hasContent && !window.confirm('Start a blank resume? Your saved versions stay. This clears the form on this device.')) return
+    setBusy(true); setMsg(null)
+    try {
+      const r = await api.post<any>('/resumes/scratch')
+      if (r?.error) { setMsg(r.error); return }
+      dispatch({ type: 'resume/load', payload: { resumeId: r.resume.id, details: emptyDetails() } })
+      setMsg('Blank resume created. Fill in your details, then press Save details.')
+    } catch(e:any){
+      setMsg(e?.message||'Could not create a blank resume')
     }
     finally { setBusy(false) }
   }
@@ -215,10 +240,7 @@ export default function ResumeGenerator() {
           <div className="glass rounded-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="text-sm text-cyan-200">Generated resume</div>
-              {result?.document?.id && (
-                <a href={`/api/resume-generator/${result.document.id}/download`} download
-                  className="px-3 py-1.5 rounded-md border border-cyan-400/30 text-cyan-200 hover:bg-cyan-500/10 inline-flex items-center gap-1.5"><Download size={13}/> Download</a>
-              )}
+              {result?.document?.id && <DocumentDownloads id={result.document.id} />}
             </div>
             {!content ? <div className="text-sm text-[var(--muted)]">Paste a job description and press “Preview resume”.</div> : (
               <pre className="text-xs text-slate-300 whitespace-pre-wrap max-h-[34rem] overflow-auto bg-black/20 rounded p-3 border border-[var(--border-soft)]">{content}</pre>
@@ -236,7 +258,7 @@ export default function ResumeGenerator() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="glass rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-cyan-100"><User size={16}/><span className="text-sm font-medium">Your details</span></div>
-            <div className="text-xs text-[var(--muted)]">Fill this in once. The Resume Generator, Document Studio and job matching all read from it - nothing is invented, only what you type here. Your edits are kept on this device even if you close the app.</div>
+            <div className="text-xs text-[var(--muted)]">Fill this in once. No uploaded file needed - press Start from scratch, or edit the active resume. The Resume Generator, Document Studio and job matching all read from it - nothing is invented, only what you type here. Your edits are kept on this device even if you close the app.</div>
             <div className="grid grid-cols-2 gap-2">
               <input value={details.name} onChange={e=>setField('name', e.target.value)} placeholder="Full name" className="px-3 py-2 rounded-lg text-sm bg-black/20 border border-[var(--border-soft)]" />
               <input value={details.location} onChange={e=>setField('location', e.target.value)} placeholder="City, Country" className="px-3 py-2 rounded-lg text-sm bg-black/20 border border-[var(--border-soft)]" />
@@ -277,10 +299,12 @@ export default function ResumeGenerator() {
                 <button onClick={addSkill} className="px-3 py-2 rounded-lg border border-cyan-400/30 text-cyan-200"><Plus size={14}/></button>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button onClick={saveDetails} disabled={busy} className="px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 inline-flex items-center gap-2"><Save size={14}/>Save details</button>
+              <button onClick={startScratch} disabled={busy} className="px-4 py-2 rounded-lg border border-amber-400/30 text-amber-200 hover:bg-amber-500/10 disabled:opacity-50 inline-flex items-center gap-2"><FileText size={14}/>Start from scratch</button>
               {resumeDirty && <span className="text-xs text-amber-300">Unsaved changes - kept on this device</span>}
             </div>
+            <div className="text-xs text-[var(--muted)]">Saving without an uploaded resume creates a blank resume automatically. Exports are available after you save a generated version.</div>
           </div>
 
           <div className="space-y-4">
@@ -302,7 +326,7 @@ export default function ResumeGenerator() {
               <div key={v.id} className="p-3 rounded-lg border border-[var(--border-soft)] bg-black/20 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-200">Version {v.version} · {v.match_score ?? '--'}% coverage</span>
-                  <a href={`/api/resume-generator/${v.id}/download`} download className="px-2 py-1 rounded border border-cyan-400/30 text-cyan-200 inline-flex items-center gap-1"><Download size={11}/> Download</a>
+                  <DocumentDownloads id={v.id} compact />
                 </div>
                 <div className="text-[var(--muted)] mt-1">{v.created_at}</div>
                 {(v.highlights||[]).map((h:string)=> <div key={h} className="text-[var(--muted)]">- {h}</div>)}

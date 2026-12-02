@@ -11,14 +11,18 @@ export default function Settings() {
   const [auth, setAuth] = useState<any>(null)
   const [msg, setMsg] = useState<string|null>(null)
   const [saving, setSaving] = useState(false)
+  const [version, setVersion] = useState<string|null>(null)
+  const isStandalone = typeof window !== 'undefined'
+    && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true)
 
   async function load() {
     try { setProfile(await api.get('/profile')) } catch {}
     try { setSchedules(await api.get('/schedules')) } catch {}
-    try { setGmail(await api.get('/gmail/status')) } catch {}
+    try { setGmail(await api.getFresh('/gmail/status')) } catch {}
     try { setStartup(await api.get('/system/startup')) } catch {}
     try { setLlm(await api.get('/system/llm')) } catch {}
     try { setAuth(await api.get('/system/auth')) } catch {}
+    try { const v = await fetch('/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); setVersion(v?.version || null) } catch {}
   }
   useEffect(()=>{ const t = setTimeout(() => { void load() }, 0); return () => clearTimeout(t) }, [])
 
@@ -61,6 +65,7 @@ export default function Settings() {
           <p className="text-sm text-[var(--muted)] mt-1">Preferences, automations, integrations and startup.</p>
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={() => window.location.reload()} className="px-3 py-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 text-cyan-200 text-xs inline-flex items-center gap-1.5"><RotateCw size={14}/>Reload</button>
           <button onClick={forceUpdate} className="px-3 py-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 text-cyan-200 text-xs inline-flex items-center gap-1.5"><Download size={14}/>Update app</button>
           <button onClick={load} className="p-2 rounded-lg border border-[var(--border-soft)] text-[var(--muted)]"><RotateCw size={14}/></button>
         </div>
@@ -109,7 +114,7 @@ export default function Settings() {
           <div className="glass rounded-2xl p-4">
             <div className="text-sm text-cyan-200 mb-2">Integrations</div>
             <div className="space-y-2 text-sm">
-              <div className="p-2 rounded border border-[var(--border-soft)] bg-black/20"><div className="text-slate-200">Gmail</div><div className="text-xs text-[var(--muted)]">Credentials: {String(gmail?.credentials_present)} · Token: {String(gmail?.token_present)} · Read-only: {gmail?.readonly_scope||'configured in backend'}</div><div className="text-xs text-[var(--muted)] mt-1">Run backend script: <code>python scripts/gmail_auth.py</code> with <code>C:\JARVIS\credentials\credentials.json</code></div></div>
+              <div className="p-2 rounded border border-[var(--border-soft)] bg-black/20"><div className="text-slate-200">Gmail</div><div className="text-xs text-[var(--muted)]">Credentials: {gmail?.credentials_present ? 'present' : 'missing'} · Token: {gmail?.token_present ? 'connected' : 'missing'}</div><div className="text-xs text-[var(--muted)] mt-1 break-all">Scope: {gmail?.readonly_scope||'configured in backend'}</div><div className="text-xs text-[var(--muted)] mt-1">Run backend script: <code>python scripts/gmail_auth.py</code> with <code>C:\JARVIS\credentials\credentials.json</code></div></div>
               <div className="p-2 rounded border border-[var(--border-soft)] bg-black/20"><div className="text-slate-200">n8n (local automation)</div><div className="text-xs text-[var(--muted)]">URL: http://127.0.0.1:5678 · Workflows installed in Automation Center. Start n8n to enable webhook execution.</div></div>
             </div>
           </div>
@@ -144,6 +149,16 @@ export default function Settings() {
           <div className="glass rounded-2xl p-4">
             <div className="text-sm text-cyan-200 mb-2">Mobile app</div>
             <div className="text-xs text-[var(--muted)] space-y-1">
+              <div className="p-2 rounded border border-[var(--border-soft)] bg-black/20 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-slate-200">App source</div>
+                  <button onClick={() => void navigator.clipboard?.writeText(window.location.origin)} className="px-2 py-0.5 rounded border border-cyan-400/30 text-cyan-200">Copy URL</button>
+                </div>
+                <div className="break-all">Running from <span className="text-cyan-200">{window.location.origin}</span></div>
+                <div>Installed mode: <span className="text-slate-200">{isStandalone ? 'yes' : 'no (browser tab)'}</span></div>
+                <div>Build: <span className="text-slate-200">{version || 'unknown'}</span></div>
+                <div className="text-amber-300">Install from this exact URL. If the installed app shows the demo banner or Gmail disconnected, it was installed from the demo (onrender.com). Uninstall it, open your own URL, then Install app / Add to Home Screen.</div>
+              </div>
               <div>JARVIS is an installable PWA: open it on a phone and use the browser menu - Install app / Add to Home Screen.</div>
               <div>To use it from a phone on the same Wi-Fi, start the server in LAN mode:</div>
               <div className="text-cyan-200"><code>powershell -NoProfile -ExecutionPolicy Bypass -File C:\JARVIS\scripts\start_prod.ps1 -Lan</code></div>

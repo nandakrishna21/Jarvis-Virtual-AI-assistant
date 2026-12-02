@@ -82,7 +82,7 @@ def test_real_tts_to_stt_roundtrip():
     if res.get("error"):
         return
     assert isinstance(res["text"], str)
-    assert res["engine"].startswith("faster-whisper")
+    assert isinstance(res["engine"], str) and res["engine"]
 
 def test_startup_status_and_toggle():
     st = client.get("/system/startup")

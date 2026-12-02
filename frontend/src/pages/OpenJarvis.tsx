@@ -4,9 +4,15 @@ import { api } from '../services/api'
 
 export default function OpenJarvisPage() {
   const [status, setStatus] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
-  const load = async () => { setLoading(true); try { setStatus(await api.get('/openjarvis/status')) } finally { setLoading(false) } }
-  useEffect(() => { load() }, [])
+  const [loading, setLoading] = useState(true)
+  const load = async (showSpinner = false) => {
+    if (showSpinner) setLoading(true)
+    try { setStatus(await api.get('/openjarvis/status')) } finally { setLoading(false) }
+  }
+  useEffect(() => {
+    const timer = window.setTimeout(load, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
   return (
     <div className="space-y-4 pb-4">
       <div className="rounded-3xl border border-white/10 bg-[linear-gradient(180deg,rgba(15,23,42,0.7),rgba(2,6,23,0.55))] p-5">
@@ -14,7 +20,7 @@ export default function OpenJarvisPage() {
         <h1 className="mt-2 text-2xl font-semibold text-white">OpenJarvis Integration</h1>
         <p className="mt-1 text-sm text-slate-400">Stanford OpenJarvis is installed as a git submodule at <code className="text-cyan-200">external/OpenJarvis</code>. Use it as a local-first agent/research stack alongside JARVIS.</p>
         <div className="mt-4 flex gap-2">
-          <button onClick={load} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-200 inline-flex items-center gap-2"><RefreshCw size={14} className={loading?'animate-spin':''}/>Refresh</button>
+          <button onClick={() => load(true)} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-200 inline-flex items-center gap-2"><RefreshCw size={14} className={loading?'animate-spin':''}/>Refresh</button>
           <a href="https://open-jarvis.github.io/OpenJarvis/" target="_blank" rel="noreferrer" className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-sm text-cyan-100 inline-flex items-center gap-2"><ExternalLink size={14}/>Docs</a>
         </div>
       </div>

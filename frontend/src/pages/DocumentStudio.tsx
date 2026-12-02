@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../services/api'
-import { FileText, Download, Sparkles, Trash2, RefreshCw } from 'lucide-react'
+import DocumentDownloads from '../components/DocumentDownloads'
+import { FileText, Sparkles, Trash2, RefreshCw } from 'lucide-react'
 
 const sectionTypes = ['summary', 'experience', 'education', 'projects', 'skills', 'custom']
 const blankSection = { section_type: 'experience', title: '', organization: '', location: '', start_date: '', end_date: '', description: '' }
@@ -201,7 +202,7 @@ export default function DocumentStudio() {
                   </div>
                   <div className="flex gap-1.5">
                     <button onClick={() => setView(d)} className="text-cyan-300 hover:text-cyan-200 text-[11px]">View</button>
-                    <a href={`/api/documents/${d.id}/download`} className="text-cyan-300 hover:text-cyan-200" title="Download"><Download size={14} /></a>
+                    <DocumentDownloads id={d.id} basePath="documents" compact />
                   </div>
                 </div>
                 {d.highlights?.length > 0 && (
@@ -220,7 +221,7 @@ export default function DocumentStudio() {
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm text-cyan-200 capitalize">{view.doc_type.replace('_', ' ')} · v{view.version}</div>
             <div className="flex gap-2">
-              <a href={`/api/documents/${view.id}/download`} className="px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-100 text-xs inline-flex items-center gap-1"><Download size={12} />Download</a>
+              <DocumentDownloads id={view.id} basePath="documents" />
               <button onClick={() => setView(null)} className="px-3 py-1.5 rounded-lg border border-[var(--border-soft)] text-[var(--muted)] text-xs">Close</button>
             </div>
           </div>

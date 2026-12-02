@@ -1,11 +1,12 @@
 """Resume sections and tailored document versions API."""
 from fastapi import APIRouter, Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.database.session import get_db
-from app.services import documents
+from app.services import documents, resume_export
 
 router = APIRouter(tags=["documents"])
 
@@ -70,14 +71,18 @@ async def get_document(document_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/documents/{document_id}/download")
-async def download_document(document_id: int, db: Session = Depends(get_db)):
+async def download_document(document_id: int, format: str = "txt", db: Session = Depends(get_db)):
     row = documents.get_version(db, document_id)
     if not row:
         return {"error": "document not found"}
-    path = row.get("file_path") or ""
-    if not path:
-        return {"error": "no file for this version"}
     try:
-        return FileResponse(path, media_type="text/plain", filename=path.replace("\\", "/").split("/")[-1])
+        data, media_type, filename = await run_in_threadpool(
+            resume_export.export_row, row, format
+        )
     except Exception as exc:  # noqa: BLE001
-        return {"error": f"could not serve file: {exc}"}
+        return {"error": f"could not build {format} file: {exc}"}
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

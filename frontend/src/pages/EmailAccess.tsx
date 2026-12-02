@@ -5,11 +5,14 @@ import { Mail, RefreshCw, Download, Copy, ExternalLink, ShieldCheck, Inbox } fro
 const CATEGORIES = ['all', 'recruiter', 'interview', 'assessment', 'job_alert', 'spam', 'other']
 
 type Account = { connected: boolean; email?: string|null; messages_total?: number; can_send?: boolean; hint?: string; error?: string }
+type GmailStatus = { credentials_present: boolean; token_present: boolean }
 type EmailRow = { id: number; sender: string; company?: string; subject: string; received_at?: string; job_role?: string; category: string; snippet?: string }
 type Draft = { id: number; email_id: number; recipient: string; subject: string; body: string; status: string }
 
 export default function EmailAccess() {
   const [account, setAccount] = useState<Account|null>(null)
+  const [gmailStatus, setGmailStatus] = useState<GmailStatus|null>(null)
+  const [gmailChecked, setGmailChecked] = useState(false)
   const [emails, setEmails] = useState<EmailRow[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [category, setCategory] = useState('all')
@@ -26,10 +29,14 @@ export default function EmailAccess() {
   const [showAdvanced, setShowAdvanced] = useState(false)
 
   async function loadAll() {
-    try {
-      const a = await api.get<Account>('/gmail/account')
-      setAccount(a)
-    } catch (e:any) { setMsg(e?.message || 'Could not read Gmail status') }
+    const [a, st] = await Promise.allSettled([
+      api.getFresh<Account>('/gmail/account'),
+      api.getFresh<GmailStatus>('/gmail/status'),
+    ])
+    if (a.status === 'fulfilled') setAccount(a.value)
+    else setMsg((a.reason as any)?.message || 'Could not read Gmail status')
+    if (st.status === 'fulfilled') setGmailStatus(st.value)
+    setGmailChecked(true)
     try {
       const params = new URLSearchParams({ limit: '200' })
       if (category !== 'all') params.set('category', category)
@@ -46,9 +53,13 @@ export default function EmailAccess() {
   useEffect(() => {
     let on = true
     ;(async () => {
-      try {
-        const a = await api.get<Account>('/gmail/account'); if (on) setAccount(a)
-      } catch {}
+      const [a, st] = await Promise.allSettled([
+        api.getFresh<Account>('/gmail/account'),
+        api.getFresh<GmailStatus>('/gmail/status'),
+      ])
+      if (on && a.status === 'fulfilled') setAccount(a.value)
+      if (on && st.status === 'fulfilled') setGmailStatus(st.value)
+      if (on) setGmailChecked(true)
       try {
         const params = new URLSearchParams({ limit: '200' })
         if (category !== 'all') params.set('category', category)
@@ -115,7 +126,8 @@ export default function EmailAccess() {
     }
   }
 
-  const connected = !!account?.connected
+  const connected = !!account?.connected || gmailStatus?.token_present === true
+  const gmailKnown = !!account || !!gmailStatus
   const mailto = draft ? `mailto:${draft.recipient}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}` : ''
   const visibleEmails = emails.filter(e => {
     if (!fromDate && !toDate) return true
@@ -175,7 +187,15 @@ export default function EmailAccess() {
         {msg && <div className="mt-3 text-sm text-slate-200">{msg}</div>}
       </div>
 
-      {!connected && (
+      {!gmailKnown && !gmailChecked && <div className="glass rounded-2xl p-5 text-sm text-[var(--muted)]">Checking Gmail connection...</div>}
+      {!gmailKnown && gmailChecked && (
+        <div className="glass rounded-2xl p-5 border border-red-400/30">
+          <div className="flex items-center gap-2 text-red-200"><ShieldCheck size={16}/><span className="font-medium">Cannot reach the JARVIS server</span></div>
+          <p className="text-sm text-[var(--muted)] mt-2">This phone cannot load Gmail status. Turn Tailscale ON on the phone (or connect to the same Wi-Fi as the PC), then retry.</p>
+          <button onClick={() => { setGmailChecked(false); void loadAll() }} className="mt-3 px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 inline-flex items-center gap-2"><RefreshCw size={14}/>Retry</button>
+        </div>
+      )}
+      {gmailKnown && !connected && (
         <div className="glass rounded-2xl p-5 border border-amber-400/30">
           <div className="flex items-center gap-2 text-amber-200"><ShieldCheck size={16}/><span className="font-medium">Gmail is not connected yet</span></div>
           <p className="text-sm text-[var(--muted)] mt-2">One-time setup, about two minutes. JARVIS asks for <span className="text-slate-200">read-only</span> access; the send scope is optional because you send the mail yourself.</p>

@@ -79,7 +79,19 @@ def _column_ddl(table_name: str, column) -> str | None:
     return f"ALTER TABLE {table_name} ADD COLUMN {column.name} {col_type}"
 
 
+def _ensure_indexes() -> None:
+    """Create any model index missing from an existing database."""
+    for table in Base.metadata.sorted_tables:
+        for index in table.indexes:
+            try:
+                with engine.begin() as conn:
+                    index.create(bind=conn, checkfirst=True)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("schema: could not create index %s (%s)", index.name, exc)
+
+
 _ensure_columns()
+_ensure_indexes()
 
 
 def get_db():

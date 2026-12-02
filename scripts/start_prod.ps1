@@ -9,6 +9,19 @@ $Root = "C:\JARVIS"
 $Python = "$Root\backend\.venv\Scripts\python.exe"
 $Logs = "$Root\logs"
 
+# Low-memory defaults for this 8 GB CPU-only host. BLAS/OpenMP thread pools
+# reserve memory per thread, so cap them at one. Unload the Ollama fallback
+# quickly and keep Whisper on the tiny model. Set any of these in your shell
+# before running to override.
+if (-not $env:OMP_NUM_THREADS) { $env:OMP_NUM_THREADS = "1" }
+if (-not $env:MKL_NUM_THREADS) { $env:MKL_NUM_THREADS = "1" }
+if (-not $env:OPENBLAS_NUM_THREADS) { $env:OPENBLAS_NUM_THREADS = "1" }
+if (-not $env:NUMEXPR_NUM_THREADS) { $env:NUMEXPR_NUM_THREADS = "1" }
+if (-not $env:VECLIB_MAXIMUM_THREADS) { $env:VECLIB_MAXIMUM_THREADS = "1" }
+if (-not $env:TOKENIZERS_PARALLELISM) { $env:TOKENIZERS_PARALLELISM = "false" }
+if (-not $env:OLLAMA_KEEP_ALIVE) { $env:OLLAMA_KEEP_ALIVE = "30s" }
+if (-not $env:JARVIS_WHISPER_MODEL) { $env:JARVIS_WHISPER_MODEL = "tiny" }
+
 if (-not (Test-Path -LiteralPath $Python)) {
     Write-Host "Virtualenv python not found: $Python"
     exit 1
@@ -30,9 +43,21 @@ function Test-Port([int]$PortNumber) {
 
 function Get-LanAddress {
     try {
-        $ip = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
-            Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254*" -and $_.PrefixOrigin -ne "WellKnown" } |
-            Sort-Object InterfaceMetric |
+        $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
+            Where-Object {
+                $_.IPAddress -notlike "127.*" -and
+                $_.IPAddress -notlike "169.254*" -and
+                $_.PrefixOrigin -ne "WellKnown" -and
+                $_.InterfaceAlias -notlike "*Tailscale*" -and
+                $_.IPAddress -notmatch "^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\."
+            }
+        $ip = $candidates |
+            Sort-Object @{ Expression = {
+                if ($_.IPAddress -like "192.168.*") { 0 }
+                elseif ($_.IPAddress -like "10.*") { 1 }
+                elseif ($_.IPAddress -match "^172\.(1[6-9]|2[0-9]|3[0-1])\.") { 2 }
+                else { 3 }
+            } }, InterfaceMetric |
             Select-Object -First 1 -ExpandProperty IPAddress
         return $ip
     } catch {
@@ -96,6 +121,14 @@ for ($i = 0; $i - 30; $i++) {
 }
 
 if ($ok) {
+    try {
+        $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+        $server = Get-Process -Id $listener.OwningProcess -ErrorAction Stop
+        $server.PriorityClass = "AboveNormal"
+        Write-Host "Backend priority raised to AboveNormal."
+    } catch {
+        Write-Host "Could not raise backend priority (continuing)."
+    }
     Write-Host "JARVIS is up: http://127.0.0.1:$Port"
     if ($Lan) {
         $lanIp = Get-LanAddress

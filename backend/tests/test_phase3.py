@@ -49,7 +49,7 @@ def test_approve_does_not_autosubmit():
     r = client.post(f"/approvals/{prep['approval_id']}/approve")
     d = r.json()
     assert d["status"] == "approved" and d["application_status"] == "Approved"
-    assert d["submission"] == "NOT auto-submitted"
+    assert d["submission"] == "open the job page and submit manually"
 
 def test_invalid_status_rejected():
     jid = _seed_job()

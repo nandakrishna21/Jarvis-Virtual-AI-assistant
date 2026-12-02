@@ -165,7 +165,7 @@ def render_profile_text(details: dict) -> str:
         lines.append("SKILLS")
         lines.append(", ".join(skills))
 
-    for key, label in (("experience", "EXPERIENCE"), ("projects", "PROJECTS"), ("education", "EDUCITION")):
+    for key, label in (("experience", "EXPERIENCE"), ("projects", "PROJECTS"), ("education", "EDUCATION")):
         entries = details.get(key) or []
         if not entries:
             continue

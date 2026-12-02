@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
-import asyncio, psutil, os
+import asyncio, psutil, os, time
 from pathlib import Path
 from app.config import settings
 from app.services.ollama import health as ollama_health, running_models, unload_model
@@ -38,8 +38,6 @@ from app.services import llm as llm_service
 from app.services import rate_limit as rate_limit_service
 from app.services import demo as demo_service
 from app.services import job_actions as job_actions_service
-from app.agents.job_discovery import feedback as job_feedback_service
-from app.agents.job_discovery.service import search_and_save
 from app.agents.job_discovery import feedback as job_feedback_service
 from app.agents.job_discovery.service import rescore_stored, save_ranked_jobs
 from app.agents.job_discovery import quality as job_quality
@@ -247,6 +245,31 @@ async def security_headers(request, call_next):
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme
     if proto == "https":
         headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
+@app.middleware("http")
+async def api_no_store(request, call_next):
+    """Never let browsers or installs cache live API state (e.g. Gmail status)."""
+    response = await call_next(request)
+    if _is_api_path(request.scope.get("path", "")):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
+@app.middleware("http")
+async def slow_request_logger(request, call_next):
+    """Log anything slow enough to be felt on a phone over Tailscale."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    if elapsed_ms >= 1000:
+        logger.warning(
+            "slow request: %s %s -> %s in %.0f ms",
+            request.method, request.url.path, response.status_code, elapsed_ms,
+        )
     return response
 
 
@@ -1178,7 +1201,7 @@ if FRONTEND_DIST.exists():
                 headers = {}
                 if full_path.startswith("assets/"):
                     headers["Cache-Control"] = "public, max-age=31536000, immutable"
-                elif full_path in ("sw.js", "manifest.webmanifest", "index.html"):
+                elif full_path in ("sw.js", "manifest.webmanifest", "index.html", "version.json"):
                     headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
                 else:
                     headers["Cache-Control"] = "public, max-age=3600"

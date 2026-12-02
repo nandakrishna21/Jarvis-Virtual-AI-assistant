@@ -1,6 +1,6 @@
 {
-  "name": "JARVIS - Personal AI Assistant",
-  "short_name": "JARVIS",
+  "name": "JARVIS Home - Personal AI Assistant",
+  "short_name": "JARVIS Home",
   "description": "Local AI job-search assistant: voice agent, job matching, resume generation, hiring news, tasks and approvals.",
   "id": "/",
   "start_url": "/",

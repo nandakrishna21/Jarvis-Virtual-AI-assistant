@@ -13,7 +13,7 @@ JARVIS_ROOT = Path(r"C:\JARVIS")
 
 CMD_TEMPLATE = """@echo off
 title JARVIS
-powershell -NoProfile -ExecutionPolicy Bypass -File "{root}\\scripts\\start_prod.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "{root}\\scripts\\start_prod.ps1" -NoOllama
 exit /b 0
 """
 
@@ -47,7 +47,7 @@ def enable(lan: bool = True) -> dict:
     lan_flag = " -Lan" if lan else ""
     content = f"""@echo off
 title JARVIS
-powershell -NoProfile -ExecutionPolicy Bypass -File "{JARVIS_ROOT}\\scripts\\start_prod.ps1"{lan_flag}
+powershell -NoProfile -ExecutionPolicy Bypass -File "{JARVIS_ROOT}\\scripts\\start_prod.ps1"{lan_flag} -NoOllama
 exit /b 0
 """
     entry_path().write_text(content, encoding="utf-8")

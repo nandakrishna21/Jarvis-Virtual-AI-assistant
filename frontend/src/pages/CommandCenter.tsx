@@ -14,11 +14,12 @@ type Briefing = {
   activity: any[]
   topMatches: any[]
   gmail: any
+  gmailStatus: any
   tasks: any
   system: any
 }
 
-const empty: Briefing = { greeting: null, pending: [], notifications: [], activity: [], topMatches: [], gmail: null, tasks: null, system: null }
+const empty: Briefing = { greeting: null, pending: [], notifications: [], activity: [], topMatches: [], gmail: null, gmailStatus: null, tasks: null, system: null }
 
 export default function CommandCenter() {
   const [b, setB] = useState<Briefing>(empty)
@@ -35,16 +36,17 @@ export default function CommandCenter() {
   const navigate = useNavigate()
 
   const refresh = useCallback(async () => {
-    const [g, p, n, a, j, gm, t, s, pw] = await Promise.allSettled([
+    const [g, p, n, a, j, gm, t, s, pw, gs] = await Promise.allSettled([
       api.get<Greeting>('/assistant/greeting'),
       api.get<any>('/actions?status=pending'),
       api.get<any>('/notifications?limit=8'),
       api.get<any>('/assistant/history?limit=10'),
       api.get<any>('/jobs/top-matches'),
-      api.get<any>('/gmail/account'),
+      api.getFresh<any>('/gmail/account'),
       api.get<any>('/tasks/productivity'),
       api.get<any>('/system/status'),
       api.get<any>('/system/power'),
+      api.getFresh<any>('/gmail/status'),
     ])
     const val = <T,>(r: PromiseSettledResult<T>, fallback: T): T => r.status === 'fulfilled' ? r.value : fallback
     const greeting = val(g, null)
@@ -58,6 +60,7 @@ export default function CommandCenter() {
       activity: val(a, { history: [] })?.history || [],
       topMatches: (val(j, []) as any[])?.slice?.(0, 5) || [],
       gmail: val(gm, null),
+      gmailStatus: val(gs, null),
       tasks: val(t, null),
       system: val(s, null),
     })
@@ -69,11 +72,12 @@ export default function CommandCenter() {
   useEffect(() => {
     let timer: any = null
     const tick = () => { if (!document.hidden) refresh() }
-    refresh()
+    const kickoff = window.setTimeout(refresh, 0)
     timer = setInterval(tick, 30000)
     const onVisible = () => { if (!document.hidden) refresh() }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
+      window.clearTimeout(kickoff)
       if (timer) clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
@@ -126,17 +130,19 @@ export default function CommandCenter() {
 
   const stats = b.greeting?.stats
   const pendingCount = b.pending.length
+  const gmailConnected = !!b.gmail?.connected || b.gmailStatus?.token_present === true
+  const gmailKnown = !!b.gmail || !!b.gmailStatus
   const [partOfDay] = useState(() => { const hour = new Date().getHours(); return hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening' })
   const briefing = useMemo(() => {
     const name = b.greeting?.name?.split(' ')[0] || 'there'
     const bits = [
       `${pendingCount} approval${pendingCount === 1 ? '' : 's'} waiting`,
       `${stats?.high_match ?? 0} high-match jobs`,
-      b.gmail?.connected ? `Gmail connected${b.gmail?.email ? ` (${b.gmail.email})` : ''}` : 'Gmail not connected',
+      gmailConnected ? `Gmail connected${b.gmail?.email ? ` (${b.gmail.email})` : ''}` : gmailKnown ? 'Gmail not connected' : loading ? 'Gmail status loading' : 'Gmail status unavailable',
       `${b.tasks?.overdue ?? 0} overdue task${(b.tasks?.overdue ?? 0) === 1 ? '' : 's'}`,
     ]
     return `Good ${partOfDay}, ${name}. ${bits.join(' ? ')}.`
-  }, [b.greeting, b.gmail, b.tasks, pendingCount, stats, partOfDay])
+  }, [b.greeting, b.gmail, b.tasks, pendingCount, stats, partOfDay, gmailConnected, gmailKnown, loading])
 
   const quick = b.greeting?.quick_commands?.length ? b.greeting.quick_commands : [
     { label: 'Scan jobs', command: 'Find Python backend jobs in India' },
@@ -184,7 +190,7 @@ export default function CommandCenter() {
                 <Stat label="Approvals" value={pendingCount} accent={pendingCount > 0} onClick={() => document.getElementById('approval-queue')?.scrollIntoView({ behavior: 'smooth' })} />
                 <Stat label="High Matches" value={stats?.high_match ?? '--'} onClick={() => navigate('/matched')} />
                 <Stat label="Overdue Tasks" value={b.tasks?.overdue ?? '--'} accent={(b.tasks?.overdue ?? 0) > 0} onClick={() => navigate('/tasks')} />
-                <Stat label="Gmail" value={b.gmail?.connected ? 'Connected' : 'Offline'} accent={!b.gmail?.connected} onClick={() => navigate('/emails')} />
+                <Stat label="Gmail" value={gmailConnected ? 'Connected' : gmailKnown ? 'Offline' : loading ? 'Checking...' : 'Unavailable'} accent={!gmailConnected && !loading} onClick={() => navigate('/emails')} />
               </div>
               <div className="mt-4 flex gap-2">
                 <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key==='Enter' && send()} placeholder='Command JARVIS: "Find Python backend jobs in Hyderabad"' className="flex-1 px-3 py-2.5 rounded-lg text-sm bg-black/20" />
@@ -257,7 +263,7 @@ export default function CommandCenter() {
 
           <Panel title="Inbox / Gmail" icon={<Mail size={15}/>} action={() => navigate('/emails')} actionLabel="Email Access">
             <div className="text-xs text-[var(--muted)]">
-              {b.gmail?.connected ? <span className="text-emerald-300">Connected as {b.gmail.email}</span> : <span className="text-amber-300">Not connected - complete Gmail OAuth in docs/GMAIL_SETUP.md</span>}
+              {gmailConnected ? <span className="text-emerald-300">Connected as {b.gmail?.email || 'your Gmail account'}</span> : gmailKnown ? <span className="text-amber-300">Not connected - complete Gmail OAuth in docs/GMAIL_SETUP.md</span> : <span className="text-[var(--muted)]">{loading ? 'Checking Gmail connection...' : 'Gmail status unavailable - server unreachable'}</span>}
             </div>
             <div className="text-[11px] text-[var(--muted)] mt-1">Send/draft actions always require your approval.</div>
           </Panel>

@@ -190,7 +190,7 @@ def test_approval_job_approve_does_not_submit():
     jid = _seed_job("https://test.example/jobs/p10-approve")
     prep = client.post("/applications/prepare", json={"job_id": jid}).json()
     res = client.post(f"/approvals/{prep['approval_id']}/approve").json()
-    assert res["status"] == "approved" and res["submission"] == "NOT auto-submitted"
+    assert res["status"] == "approved" and res["submission"] == "open the job page and submit manually"
     assert res["application_status"] == "Approved"
 
 

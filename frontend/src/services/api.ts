@@ -37,6 +37,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
+  getFresh: <T>(path: string) => request<T>(path, { cache: 'no-store' }),
   post: <T>(path: string, body?: any) => request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   put: <T>(path: string, body?: any) => request<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) }),
   patch: <T>(path: string, body?: any) => request<T>(path, { method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) }),

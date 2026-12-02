@@ -4,6 +4,7 @@ import os
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.agents.job_discovery import resume as resume_module
 from app.database.models import ResumeProfile, ResumeSection
@@ -44,6 +45,13 @@ class ResumeDetailsReq(BaseModel):
     projects: list[EntryReq] | None = None
 
 
+def _read_docx(path: str) -> str:
+    from docx import Document  # type: ignore
+
+    doc = Document(path)
+    return "\n".join(p.text for p in doc.paragraphs)
+
+
 def _to_dict(row: ResumeProfile) -> dict:
     skills = [s.strip() for s in (row.extracted_skills or "").split(",") if s.strip()]
     text = row.raw_text or ""
@@ -55,6 +63,7 @@ def _to_dict(row: ResumeProfile) -> dict:
         "text_preview": text[:1200],
         "text_length": len(text),
         "is_active": bool(row.is_active),
+        "is_scratch": not bool(row.file_path),
         "looks_stub": len(text) < 200,
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
@@ -88,13 +97,10 @@ async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_
         f.write(data)
 
     if suffix == ".pdf":
-        text = resume_module.extract_text_from_pdf(path)
+        text = await run_in_threadpool(resume_module.extract_text_from_pdf, path)
     elif suffix == ".docx":
         try:
-            from docx import Document  # type: ignore
-
-            doc = Document(path)
-            text = "\n".join(p.text for p in doc.paragraphs)
+            text = await run_in_threadpool(_read_docx, path)
         except Exception as exc:  # noqa: BLE001
             return {"error": f"could not read DOCX: {exc}"}
     else:
@@ -109,6 +115,18 @@ async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_
     db.commit()
     db.refresh(row)
     return {"resume": _to_dict(row), "skills": skills, "text_len": len(text)}
+
+
+@router.post("/resumes/scratch")
+async def create_scratch_resume(db: Session = Depends(get_db)):
+    """Create an empty resume profile for users who have no file to upload."""
+    db.query(ResumeProfile).update({"is_active": False})
+    row = ResumeProfile(file_path="", raw_text="", extracted_skills="", is_active=True)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"resume": _to_dict(row), "created": True,
+            "hint": "Fill in your details, then press Save details."}
 
 
 @router.post("/resumes/{resume_id}/activate")
