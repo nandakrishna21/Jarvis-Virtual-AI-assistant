@@ -1,9 +1,10 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type Greeting, type ChatResponse, type Proposal } from '../services/api'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 import Orb, { type OrbState } from '../components/jarvis/Orb'
 import ApprovalCard from '../components/jarvis/ApprovalCard'
-import { Send, Mic, Activity, Sparkles, ShieldAlert, Bell, Briefcase, Mail, ListTodo, Cpu, RefreshCw, ChevronRight, CheckCircle2, AlertTriangle, ExternalLink, CloudSun } from 'lucide-react'
+import { Send, Mic, Activity, Sparkles, ShieldAlert, Bell, Briefcase, Mail, ListTodo, Cpu, RefreshCw, ChevronRight, CheckCircle2, AlertTriangle, ExternalLink, CloudSun, Moon, Sun } from 'lucide-react'
 
 type Msg = { role: 'user' | 'assistant'; text: string; proposal?: Proposal; openUrl?: string; openLabel?: string; weather?: any }
 
@@ -34,6 +35,8 @@ export default function CommandCenter() {
   const [powerBusy, setPowerBusy] = useState(false)
   const recognitionRef = useRef<any>(null)
   const navigate = useNavigate()
+  const dispatch = useAppDispatch()
+  const theme = useAppSelector((s) => s.ui.theme)
 
   const refresh = useCallback(async () => {
     const [g, p, n, a, j, gm, t, s, pw, gs] = await Promise.allSettled([
@@ -164,6 +167,24 @@ export default function CommandCenter() {
                 <h1 className="text-xl sm:text-2xl font-semibold mt-1 glow-text">{b.greeting?.greeting || 'JARVIS Command Center'}</h1>
               </div>
               <div className="flex items-center gap-2">
+                <div role="group" aria-label="Theme" className="flex items-center gap-0.5 rounded-lg border border-[var(--border-soft)] bg-black/20 p-0.5">
+                  <button
+                    onClick={() => dispatch({ type: 'ui/theme', payload: 'dark' })}
+                    aria-pressed={theme === 'dark'}
+                    title="Dark mode"
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition border ${theme === 'dark' ? 'bg-cyan-500/20 border-cyan-400/30 text-cyan-100' : 'border-transparent text-[var(--muted)] hover:text-cyan-200'}`}
+                  >
+                    <Moon size={13}/><span className="hidden sm:inline">Dark</span>
+                  </button>
+                  <button
+                    onClick={() => dispatch({ type: 'ui/theme', payload: 'light' })}
+                    aria-pressed={theme === 'light'}
+                    title="Light mode"
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition border ${theme === 'light' ? 'bg-cyan-500/20 border-cyan-400/30 text-cyan-100' : 'border-transparent text-[var(--muted)] hover:text-cyan-200'}`}
+                  >
+                    <Sun size={13}/><span className="hidden sm:inline">Light</span>
+                  </button>
+                </div>
                 <button onClick={refresh} disabled={resting} className="p-2 rounded-lg border border-[var(--border-soft)] text-[var(--muted)] hover:text-cyan-200 disabled:opacity-40" title="Refresh"><RefreshCw size={15}/></button>
               </div>
             </div>

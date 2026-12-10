@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { api, type SystemStatus, type Proposal } from '../services/api'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
+import CommandPalette from './CommandPalette'
 import { LayoutDashboard, Bot, Search, Briefcase, FileUser, FolderKanban, CalendarClock, Workflow, BarChart3, Settings, Bell, Mic, Cpu, HardDrive, ShieldCheck, Menu, X, FileText, Mail, Wand2, Radio, Download, Smartphone, Moon, Sun, RefreshCw} from 'lucide-react'
 
 let installPrompt: any = null
@@ -34,13 +35,20 @@ export default function Layout() {
   const pending = useAppSelector((s) => s.app.pending)
   const installAvailable = useAppSelector((s) => s.ui.installAvailable)
   const installed = useAppSelector((s) => s.ui.installed)
+  const theme = useAppSelector((s) => s.ui.theme)
   const open = useAppSelector((s) => s.ui.sidebarOpen)
   const setOpen = (value: boolean) => dispatch({ type: 'ui/sidebar', payload: value })
   const [q, setQ] = useState('')
   const [resting, setResting] = useState(false)
   const [allPages, setAllPages] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+  }, [theme])
 
   useEffect(() => {
     let alive = true
@@ -91,6 +99,17 @@ export default function Layout() {
       window.removeEventListener('appinstalled', onInstalled)
     }
   }, [dispatch])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const ollamaOk = status?.ai_ok ?? !!status?.ollama?.ok
 
@@ -163,7 +182,12 @@ export default function Layout() {
                 )
               })}
             </nav>
-            <div className="p-3 border-t border-[var(--border-soft)]">
+            <div className="p-3 border-t border-[var(--border-soft)] space-y-1">
+              <button onClick={() => { setPaletteOpen(true); setOpen(false) }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-300/85 border border-transparent hover:bg-white/5 hover:text-white transition">
+                <Search size={16} className="opacity-90" />
+                <span className="flex-1 text-left">Command palette</span>
+                <kbd className="rounded border border-[var(--border-soft)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">Ctrl K</kbd>
+              </button>
               <button onClick={reloadApp} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-300/85 border border-transparent hover:bg-white/5 hover:text-white transition">
                 <RefreshCw size={16} className="opacity-90" />
                 <span>Reload app</span>
@@ -268,6 +292,12 @@ export default function Layout() {
           </div>
         </div>
       )}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        items={nav.map(({ to, label, short }) => ({ to, label, short }))}
+      />
 
       {!installed && (
         <button onClick={installApp}

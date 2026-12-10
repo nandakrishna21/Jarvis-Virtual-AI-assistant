@@ -5,6 +5,13 @@ import './index.css'
 import App from './App.tsx'
 import { store } from './store'
 
+try {
+  const saved = localStorage.getItem('jarvis.theme')
+  document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark'
+} catch {
+  document.documentElement.dataset.theme = 'dark'
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Provider store={store}>

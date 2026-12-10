@@ -1,10 +1,11 @@
 """Interview tracker API."""
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.agents.interview import service as interview_service
 from app.database.session import get_db
+from app.services import interview_prep as prep_service
 
 router = APIRouter(tags=["interviews"])
 
@@ -29,6 +30,24 @@ class InterviewUpdate(BaseModel):
     interviewer: str | None = None
     notes: str | None = None
     status: str | None = None
+
+
+class InterviewPrepRequest(BaseModel):
+    job_id: int | None = None
+    jd: str | None = Field(default=None, max_length=6000)
+    role: str = Field(default="", max_length=200)
+    company: str = Field(default="", max_length=200)
+
+
+@router.post("/interviews/prep")
+async def prepare_interview(req: InterviewPrepRequest, db: Session = Depends(get_db)):
+    return await prep_service.build(
+        db,
+        job_id=req.job_id,
+        jd=req.jd,
+        role=req.role,
+        company=req.company,
+    )
 
 
 @router.get("/interviews")

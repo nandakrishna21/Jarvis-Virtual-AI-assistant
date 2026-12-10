@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../services/api'
+import { useAppSelector } from '../store/hooks'
 import {
   Briefcase, Download, ThumbsUp, ThumbsDown, Check, X, Search, RefreshCw,
-  ExternalLink, MapPin, Building2, ChevronDown, ChevronUp, Inbox, Sparkles,
+  ExternalLink, MapPin, Building2, ChevronDown, ChevronUp, Inbox, Sparkles, Copy,
 } from 'lucide-react'
 
 const COMPONENTS: [string, string][] = [
@@ -51,6 +52,9 @@ export default function MatchedJobs() {
   const [weights, setWeights] = useState<any>(null)
   const [apifyEnabled, setApifyEnabled] = useState(false)
   const [apifyBusy, setApifyBusy] = useState(false)
+  const [prep, setPrep] = useState<{ title: string; company?: string; text: string; loading?: boolean; fallback?: boolean; provider?: string } | null>(null)
+  const [prepCopied, setPrepCopied] = useState(false)
+  const demo = Boolean((useAppSelector((s) => s.app.status) as any)?.demo)
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQ(q), 300)
@@ -109,6 +113,40 @@ export default function MatchedJobs() {
       const res = await api.post<any>('/assistant/chat', { message: `prepare application for job ${jobId}` })
       setMsg(res?.response || 'Approval requested. Check Assistant or Approvals.')
     } catch (e: any) { setMsg(e?.message || 'Failed to prepare application') }
+  }
+
+  async function openPrep(job: any) {
+    setPrep({ title: job.title, company: job.company, text: '', loading: true })
+    setPrepCopied(false)
+    try {
+      const res = await api.post<any>('/interviews/prep', { job_id: job.job_id })
+      setPrep({
+        title: job.title,
+        company: job.company,
+        text: res?.prep || res?.error || 'No interview prep was generated.',
+        fallback: Boolean(res?.fallback),
+        provider: res?.provider,
+      })
+    } catch (e: any) {
+      setPrep({ title: job.title, company: job.company, text: e?.message || 'Interview prep failed.' })
+    }
+  }
+
+  async function copyPrep() {
+    if (!prep?.text) return
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(prep.text)
+      else {
+        const el = document.createElement('textarea')
+        el.value = prep.text
+        document.body.appendChild(el)
+        el.select()
+        document.execCommand('copy')
+        el.remove()
+      }
+      setPrepCopied(true)
+      window.setTimeout(() => setPrepCopied(false), 1500)
+    } catch { /* clipboard blocked */ }
   }
 
   async function bulk(action: 'approve' | 'reject') {
@@ -396,6 +434,14 @@ export default function MatchedJobs() {
                       <button onClick={() => prepare(j.job_id)} className="rounded-md border border-amber-400/30 px-3 py-1.5 text-amber-200 hover:bg-amber-500/10">
                         Prepare application <span className="text-[10px] text-amber-300/70">(needs approval)</span>
                       </button>
+                      <button
+                        onClick={() => openPrep(j)}
+                        disabled={demo}
+                        title={demo ? 'Interview prep is available in the full app (demo is read-only)' : 'Generate AI interview questions, STAR outlines and talking points'}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-violet-400/30 px-3 py-1.5 text-violet-200 hover:bg-violet-500/10 disabled:opacity-40"
+                      >
+                        <Sparkles size={13} /> Interview prep
+                      </button>
                       <button onClick={() => setExpanded(isOpen ? null : j.job_id)} className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] px-3 py-1.5 text-slate-300 hover:bg-white/5">
                         {isOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />} {isOpen ? 'Hide details' : 'Details'}
                       </button>
@@ -411,6 +457,37 @@ export default function MatchedJobs() {
               </article>
             )
           })}
+        </div>
+      )}
+
+      {prep && (
+        <div className="fixed inset-0 z-[90] bg-black/70 p-3 sm:p-6" onClick={() => setPrep(null)}>
+          <div className="mx-auto flex max-h-[90vh] max-w-3xl flex-col overflow-hidden glass-strong rounded-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-soft)] p-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-sm font-semibold text-cyan-100"><Sparkles size={15} /> Interview prep</div>
+                <div className="mt-0.5 truncate text-xs text-[var(--muted)]">{prep.title}{prep.company ? ` · ${prep.company}` : ''}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button onClick={copyPrep} disabled={prep.loading || !prep.text} className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40">
+                  {prepCopied ? <Check size={13} /> : <Copy size={13} />} {prepCopied ? 'Copied' : 'Copy'}
+                </button>
+                <button onClick={() => setPrep(null)} className="rounded-md p-1.5 text-[var(--muted)] hover:bg-white/10 hover:text-cyan-200" aria-label="Close"><X size={16} /></button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4">
+              {prep.loading ? (
+                <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                  <RefreshCw size={14} className="animate-spin" /> Building questions, STAR outlines and talking points...
+                </div>
+              ) : (
+                <pre className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{prep.text}</pre>
+              )}
+            </div>
+            <div className="border-t border-[var(--border-soft)] px-4 py-2 text-[10px] text-[var(--muted)]">
+              {prep.fallback ? 'Generated locally because the AI provider was unavailable.' : prep.provider ? `Generated with ${prep.provider}.` : 'Review and personalise this before your interview.'}
+            </div>
+          </div>
         </div>
       )}
     </div>

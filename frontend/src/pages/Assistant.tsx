@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { api, type ChatResponse, type Greeting, type Proposal, type SystemStatus } from '../services/api'
 import ApprovalCard from '../components/jarvis/ApprovalCard'
 import { useAppSelector } from '../store/hooks'
-import { Send, Mic, Bot, User, Minus, Maximize2, Minimize2, ExternalLink, CloudSun, Copy, Check, RotateCcw, Sparkles } from 'lucide-react'
+import { Send, Mic, Bot, User, Minus, Maximize2, Minimize2, ExternalLink, CloudSun, Copy, Check, RotateCcw, Sparkles, Activity } from 'lucide-react'
 
 type Msg = {
   role: 'user' | 'assistant'
@@ -15,6 +15,16 @@ type Msg = {
   weather?: any
   elapsedMs?: number
   at?: number
+}
+
+type ActivityItem = {
+  id: number
+  agent: string
+  action?: string
+  status: string
+  detail?: string
+  duration_ms?: number
+  created_at?: string
 }
 
 type Size = 'sm' | 'md' | 'lg'
@@ -80,6 +90,9 @@ export default function Assistant() {
   const [maximized, setMaximized] = useState(false)
   const [size, setSize] = useState<Size>('md')
   const [copied, setCopied] = useState<number | null>(null)
+  const [showActivity, setShowActivity] = useState(false)
+  const [activity, setActivity] = useState<ActivityItem[] | null>(null)
+  const [activityBusy, setActivityBusy] = useState(false)
   const recRef = useRef<any>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -156,6 +169,21 @@ export default function Assistant() {
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }
 
+  async function toggleActivity() {
+    if (showActivity) { setShowActivity(false); return }
+    setShowActivity(true)
+    if (activity) return
+    setActivityBusy(true)
+    try {
+      const r = await api.get<{ history: ActivityItem[] }>('/assistant/history?limit=8')
+      setActivity(r?.history || [])
+    } catch {
+      setActivity([])
+    } finally {
+      setActivityBusy(false)
+    }
+  }
+
   async function copyMessage(index: number, text: string) {
     try {
       if (navigator.clipboard?.writeText) {
@@ -206,6 +234,7 @@ export default function Assistant() {
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <button onClick={toggleActivity} className={`p-1 rounded-md hover:bg-white/10 ${showActivity ? 'text-cyan-200' : 'text-[var(--muted)] hover:text-cyan-200'}`} title="Agent activity" aria-label="Show agent activity"><Activity size={14}/></button>
           <button onClick={newChat} disabled={busy} className="p-1 rounded-md hover:bg-white/10 text-[var(--muted)] hover:text-cyan-200 disabled:opacity-40" title="New chat" aria-label="Start a new chat"><RotateCcw size={14}/></button>
           <div className="flex items-center rounded-md border border-[var(--border-soft)] overflow-hidden">
             {SIZES.map((s) => (
@@ -222,6 +251,30 @@ export default function Assistant() {
           <button onClick={() => { setMaximized(v => !v); setMinimized(false) }} className="p-1 rounded-md hover:bg-white/10 text-[var(--muted)] hover:text-cyan-200" title={maximized ? 'Restore size' : 'Maximize'} aria-label={maximized ? 'Restore assistant size' : 'Maximize assistant'}>{maximized ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}</button>
         </div>
       </div>
+      {!minimized && showActivity && (
+        <div className="border-b border-[var(--border-soft)] bg-black/15 px-3 py-2">
+          <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.14em] text-[var(--muted)]">
+            <span>Recent agent activity</span>
+            <button onClick={() => setShowActivity(false)} className="rounded px-1.5 py-0.5 hover:bg-white/10 hover:text-cyan-200">Hide</button>
+          </div>
+          {activityBusy ? (
+            <div className="py-2 text-xs text-[var(--muted)]">Loading activity...</div>
+          ) : activity && activity.length > 0 ? (
+            <div className="mt-2 max-h-40 space-y-1 overflow-auto">
+              {activity.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 text-[11px]">
+                  <span className={`inline-block h-1.5 w-1.5 rounded-full ${item.status === 'success' ? 'bg-emerald-400' : item.status === 'failed' ? 'bg-red-400' : 'bg-amber-400'}`} />
+                  <span className="text-slate-300">{item.agent}</span>
+                  <span className="min-w-0 flex-1 truncate text-[var(--muted)]">{item.action || item.detail || ''}</span>
+                  {typeof item.duration_ms === 'number' && <span className="text-[var(--muted)]">{item.duration_ms} ms</span>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-2 text-xs text-[var(--muted)]">No agent runs yet.</div>
+          )}
+        </div>
+      )}
       {!minimized && <>
       <div className="flex-1 overflow-auto p-4 space-y-4">
         {messages.map((m, i) => (
