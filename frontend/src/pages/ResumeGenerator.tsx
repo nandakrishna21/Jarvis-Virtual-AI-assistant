@@ -3,7 +3,7 @@ import { api, uploadFile } from '../services/api'
 import DocumentDownloads from '../components/DocumentDownloads'
 import { emptyDetails } from '../store/slices/resumeSlice'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
-import { FileText, Sparkles, AlertTriangle, Check, Plus, X, Save, User, Upload, Target } from 'lucide-react'
+import { FileText, RefreshCw, AlertTriangle, Check, Plus, X, Save, User, Upload, Target } from 'lucide-react'
 
 type Group = 'experience' | 'education' | 'projects'
 
@@ -17,12 +17,11 @@ export default function ResumeGenerator() {
   const [jd, setJd] = useState('')
   const [role, setRole] = useState('')
   const [company, setCompany] = useState('')
-  const [polish, setPolish] = useState(true)
+  const polish = true
   const [result, setResult] = useState<any>(null)
-  const [versions, setVersions] = useState<any[]>([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string|null>(null)
-  const [activeTab, setActiveTab] = useState<'generate'|'details'|'versions'>('generate')
+  const [activeTab, setActiveTab] = useState<'generate'|'details'>('generate')
   const [skillInput, setSkillInput] = useState('')
   const [linkInput, setLinkInput] = useState('')
   const [file, setFile] = useState<File|null>(null)
@@ -38,13 +37,6 @@ export default function ResumeGenerator() {
     } catch {
       return null
     }
-  }
-
-  async function loadVersions() {
-    try {
-      const r = await api.get<any>('/resume-generator/versions?limit=20')
-      setVersions(r?.documents || [])
-    } catch {}
   }
 
   async function loadDetails() {
@@ -65,12 +57,8 @@ export default function ResumeGenerator() {
     let on = true
     ;(async () => {
       try {
-        const [v, list] = await Promise.all([
-          api.get<any>('/resume-generator/versions?limit=20'),
-          api.get<any>('/resumes'),
-        ])
+        const list = await api.get<any>('/resumes')
         if (!on) return
-        setVersions(v?.documents || [])
         const activeId = list?.active_id ?? list?.resumes?.[0]?.id ?? null
         setActiveResume((list?.resumes || []).find((r: any) => r.id === activeId) || list?.resumes?.[0] || null)
       } catch {}
@@ -87,10 +75,11 @@ export default function ResumeGenerator() {
       if (r?.error) setMsg(r.error)
       else {
         setResult(r)
+        const pct = r?.analysis?.coverage_pct ?? 0
+        const missing = r?.analysis?.gaps?.length ?? 0
         setMsg(save
-          ? 'Saved as a new version. Download it below.'
-          : `ATS check ready: ${r?.analysis?.coverage_pct ?? 0}% match. Review missing keywords below.`)
-        if (save) await loadVersions()
+          ? `Saved tailored version (${pct}% ATS match).`
+          : `ATS score ${pct}%. ${missing} missing keyword${missing === 1 ? '' : 's'} found.`)
       }
     } catch(e:any){ setMsg(e?.message||'Generation failed') }
     finally { setBusy(false) }
@@ -103,7 +92,7 @@ export default function ResumeGenerator() {
       const r = await uploadFile<any>('/resumes/upload', file)
       if (r?.error) { setMsg(r.error); return }
       setFile(null)
-      setMsg(`Resume uploaded and analyzed. ${r?.skills?.length || 0} skills detected. Now paste a JD and check ATS score.`)
+      setMsg(`Resume uploaded. ${r?.skills?.length || 0} skills detected. Click Check ATS score to compare with the JD.`)
       await loadActiveResume()
     } catch (e: any) {
       setMsg(e?.message || 'Upload failed')
@@ -226,42 +215,21 @@ export default function ResumeGenerator() {
     <div className="space-y-4">
       <div className="glass-strong rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 text-cyan-100"><Target size={18}/><h1 className="text-lg font-semibold">ATS Resume Checker</h1></div>
-        <p className="text-sm text-[var(--muted)] mt-1">Upload your resume, paste a job description, and see your ATS match score with missing keywords.</p>
+        <p className="text-sm text-[var(--muted)] mt-1">Paste the job description first, then upload or edit your resume. JARVIS shows your ATS score and the missing keywords to add.</p>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           <button onClick={()=>setActiveTab('generate')} className={`px-3 py-1.5 rounded-lg border ${activeTab==='generate' ? 'border-cyan-400/40 text-cyan-200 bg-cyan-500/10' : 'border-[var(--border-soft)] text-[var(--muted)]'}`}>ATS Check</button>
-          <button onClick={()=>{ setActiveTab('details'); loadDetails() }} className={`px-3 py-1.5 rounded-lg border ${activeTab==='details' ? 'border-cyan-400/40 text-cyan-200 bg-cyan-500/10' : 'border-[var(--border-soft)] text-[var(--muted)]'}`}>My details</button>
-          <button onClick={()=>{ setActiveTab('versions'); loadVersions() }} className={`px-3 py-1.5 rounded-lg border ${activeTab==='versions' ? 'border-cyan-400/40 text-cyan-200 bg-cyan-500/10' : 'border-[var(--border-soft)] text-[var(--muted)]'}`}>Saved versions</button>
+          <button onClick={()=>{ setActiveTab('details'); loadDetails() }} className={`px-3 py-1.5 rounded-lg border ${activeTab==='details' ? 'border-cyan-400/40 text-cyan-200 bg-cyan-500/10' : 'border-[var(--border-soft)] text-[var(--muted)]'}`}>Build / Edit Resume</button>
         </div>
         {msg && <div className="mt-3 text-sm text-slate-200">{msg}</div>}
         {resumeMessage && !msg && <div className="mt-3 text-xs text-[var(--muted)]">{resumeMessage}</div>}
       </div>
 
-      {activeTab === 'generate' && (
+            {activeTab === 'generate' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="space-y-4">
             <div className="glass rounded-2xl p-4">
-              <div className="text-sm text-cyan-200 mb-2">1. Your resume</div>
-              <div className="rounded-lg border border-[var(--border-soft)] bg-black/20 p-3">
-                <div className="text-xs text-[var(--muted)]">Active resume</div>
-                <div className="text-sm text-slate-200 mt-1 break-all">{activeResume?.file_path || activeResume?.filename || 'No resume uploaded yet'}</div>
-                <div className="text-xs text-[var(--muted)] mt-1">
-                  {activeResume
-                    ? `${activeResume.text_length || 0} chars · ${(activeResume.extracted_skills || '').split(',').filter(Boolean).length} skills detected`
-                    : 'Upload a resume to compare it against a job description.'}
-                </div>
-              </div>
-              <div className="mt-3 flex flex-col sm:flex-row gap-2 sm:items-center">
-                <input type="file" accept=".pdf,.docx,.txt" onChange={e => setFile(e.target.files?.[0] || null)} className="text-xs text-slate-300 flex-1" />
-                <button onClick={uploadResume} disabled={!file || busy} className="px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 inline-flex items-center gap-2 justify-center">
-                  <Upload size={14}/>{busy ? 'Working...' : 'Upload resume'}
-                </button>
-              </div>
-              <div className="mt-2 text-[11px] text-[var(--muted)]">Supported: PDF, DOCX, TXT. You can also paste/edit details in the My details tab.</div>
-            </div>
-
-            <div className="glass rounded-2xl p-4">
-              <div className="text-sm text-cyan-200 mb-2">2. Job description</div>
-              <textarea value={jd} onChange={e=>setJd(e.target.value)} rows={16}
+              <div className="text-sm text-cyan-200 mb-2">1. Job description</div>
+              <textarea value={jd} onChange={e=>setJd(e.target.value)} rows={14}
                 placeholder={'Paste the full job posting here.\n\nExample:\nPython Backend Developer\nCompany: Acme Technologies\nRequirements:\n- Python, FastAPI, SQL, Docker...'}
                 className="w-full text-xs text-slate-200 bg-black/20 rounded p-3 border border-[var(--border-soft)] font-mono" />
               <div className="grid grid-cols-2 gap-2 mt-3">
@@ -270,42 +238,32 @@ export default function ResumeGenerator() {
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 <button onClick={()=>generate(false)} disabled={busy || !jd.trim()} className="px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 inline-flex items-center gap-2"><Target size={14}/>{busy?'Checking...':'Check ATS score'}</button>
-                <button onClick={()=>generate(true)} disabled={busy || !jd.trim()} className="px-4 py-2 rounded-lg border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50 inline-flex items-center gap-2"><FileText size={14}/>Save tailored version</button>
               </div>
-              <label className="flex items-center gap-2 mt-3 text-xs text-[var(--muted)]">
-                <input type="checkbox" checked={polish} onChange={e=>setPolish(e.target.checked)} />
-                <span className="inline-flex items-center gap-1"><Sparkles size={12}/> Polish summary with AI when saving/previewing (uses only your facts)</span>
-              </label>
             </div>
 
-            {analysis && (
-              <div className="glass rounded-2xl p-4">
-                <div className="text-sm text-cyan-200 mb-2">Coverage analysis</div>
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="text-2xl font-semibold text-cyan-100">{analysis.coverage_pct}%</div>
-                  <div className="text-xs text-[var(--muted)]">of the JD skills are evidenced in your resume</div>
+            <div className="glass rounded-2xl p-4">
+              <div className="text-sm text-cyan-200 mb-2">2. Your resume</div>
+              <div className="rounded-lg border border-[var(--border-soft)] bg-black/20 p-3">
+                <div className="text-xs text-[var(--muted)]">Active resume</div>
+                <div className="text-sm text-slate-200 mt-1 break-all">{activeResume?.file_path || activeResume?.filename || 'No resume uploaded yet'}</div>
+                <div className="text-xs text-[var(--muted)] mt-1">
+                  {activeResume
+                    ? `${activeResume.text_length || 0} chars ? ${(activeResume.extracted_skills || '').split(',').filter(Boolean).length} skills detected`
+                    : 'Upload your resume or build it from details to match this JD.'}
                 </div>
-                <div className="text-xs mb-2">
-                  <div className="text-emerald-300 mb-1">Covered ({analysis.covered.length})</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {analysis.covered.map((s:string)=> <span key={s} className="px-2 py-0.5 rounded-full border border-emerald-400/30 text-emerald-200 inline-flex items-center gap-1"><Check size={10}/>{s}</span>)}
-                    {analysis.covered.length===0 && <span className="text-[var(--muted)]">none found</span>}
-                  </div>
-                </div>
-                <div className="text-xs">
-                  <div className="text-amber-300 mb-1 inline-flex items-center gap-1"><AlertTriangle size={11}/> Not in your resume yet ({analysis.gaps.length})</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {analysis.gaps.map((s:string)=> <span key={s} className="px-2 py-0.5 rounded-full border border-amber-400/30 text-amber-200">{s}</span>)}
-                    {analysis.gaps.length===0 && <span className="text-[var(--muted)]">nothing missing</span>}
-                  </div>
-                  <div className="text-[var(--muted)] mt-2">Gaps are never written into the resume. Add them to your resume first if you want to claim them.</div>
-                </div>
-                {analysis.min_years > 0 && <div className="text-xs text-[var(--muted)] mt-2">JD asks for {analysis.min_years}+ year(s) of experience.</div>}
               </div>
-            )}
-          </div>
-
-          <div className="glass rounded-2xl p-4">
+              <div className="mt-3 flex flex-col sm:flex-row gap-2 sm:items-center">
+                <input type="file" accept=".pdf,.docx,.txt" onChange={e => setFile(e.target.files?.[0] || null)} className="text-xs text-slate-300 flex-1" />
+                <button onClick={uploadResume} disabled={!file || busy} className="px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 inline-flex items-center gap-2 justify-center">
+                  <Upload size={14}/>{busy ? 'Working...' : 'Upload resume'}
+                </button>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={()=>{ setActiveTab('details'); loadDetails() }} className="px-3 py-2 rounded-lg border border-[var(--border-soft)] text-[var(--muted)] hover:text-cyan-200 inline-flex items-center gap-2"><User size={14}/>Build / edit resume</button>
+                <button onClick={()=>generate(false)} disabled={busy || !jd.trim()} className="px-3 py-2 rounded-lg border border-cyan-400/20 text-cyan-200 hover:bg-cyan-500/10 disabled:opacity-50 inline-flex items-center gap-2"><RefreshCw size={14}/>Re-check after editing</button>
+              </div>
+              <div className="mt-2 text-[11px] text-[var(--muted)]">After adding missing keywords in your details, save them and click Re-check.</div>
+            </div>
           </div>
 
           <div className="space-y-4">
@@ -334,7 +292,7 @@ export default function ResumeGenerator() {
                   <div className="mt-1 text-lg text-amber-200">{analysis?.gaps?.length ?? 0}</div>
                 </div>
               </div>
-              {!analysis && <div className="mt-4 text-sm text-[var(--muted)]">Upload your resume, paste a JD, then click <span className="text-cyan-200">Check ATS score</span>.</div>}
+              {!analysis && <div className="mt-4 text-sm text-[var(--muted)]">Paste a JD, then upload/build your resume and click <span className="text-cyan-200">Check ATS score</span>.</div>}
             </div>
 
             {analysis && (
@@ -353,7 +311,7 @@ export default function ResumeGenerator() {
                     {analysis.gaps.map((s:string)=> <span key={s} className="px-2 py-0.5 rounded-full border border-amber-400/30 text-amber-200">{s}</span>)}
                     {analysis.gaps.length===0 && <span className="text-emerald-200">Nothing missing. Strong keyword match.</span>}
                   </div>
-                  <div className="text-[var(--muted)] mt-3">Add missing keywords only if they are true for you. Update <span className="text-cyan-200">My details</span> or upload an improved resume, then check again.</div>
+                  <div className="text-[var(--muted)] mt-3">Add missing keywords only if they are true for you. Use <span className="text-cyan-200">Build / edit resume</span>, save details, then Re-check.</div>
                 </div>
                 {analysis.min_years > 0 && <div className="text-xs text-[var(--muted)] mt-3">JD asks for {analysis.min_years}+ year(s) of experience.</div>}
               </div>
@@ -364,7 +322,7 @@ export default function ResumeGenerator() {
                 <div className="text-sm text-cyan-200">Tailored resume preview</div>
                 {result?.document?.id && <DocumentDownloads id={result.document.id} />}
               </div>
-              {!content ? <div className="text-sm text-[var(--muted)]">After the ATS check, a tailored version of your resume appears here. Save it if you want to download DOCX/PDF/TXT.</div> : (
+              {!content ? <div className="text-sm text-[var(--muted)]">After the ATS check, a tailored version of your resume appears here.</div> : (
                 <details open={false}>
                   <summary className="cursor-pointer text-xs text-cyan-200 hover:text-cyan-100 select-none">Show tailored resume text</summary>
                   <pre className="mt-3 text-xs text-slate-300 whitespace-pre-wrap max-h-[28rem] overflow-auto bg-black/20 rounded p-3 border border-[var(--border-soft)]">{content}</pre>
@@ -375,12 +333,15 @@ export default function ResumeGenerator() {
                   {result.highlights.map((h:string)=> <div key={h}>- {h}</div>)}
                 </div>
               )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button onClick={()=>generate(true)} disabled={busy || !jd.trim()} className="px-3 py-2 rounded-lg border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50 inline-flex items-center gap-2"><FileText size={14}/>Save tailored version</button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {activeTab === 'details' && (
+{activeTab === 'details' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="glass rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-cyan-100"><User size={16}/><span className="text-sm font-medium">Your details</span></div>
@@ -443,24 +404,6 @@ export default function ResumeGenerator() {
         </div>
       )}
 
-      {activeTab === 'versions' && (
-        <div className="glass rounded-2xl p-4">
-          <div className="text-sm text-cyan-200 mb-3">Saved resume versions</div>
-          <div className="space-y-2">
-            {versions.length===0 && <div className="text-sm text-[var(--muted)]">No versions yet.</div>}
-            {versions.map(v => (
-              <div key={v.id} className="p-3 rounded-lg border border-[var(--border-soft)] bg-black/20 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-200">Version {v.version} · {v.match_score ?? '--'}% coverage</span>
-                  <DocumentDownloads id={v.id} compact />
-                </div>
-                <div className="text-[var(--muted)] mt-1">{v.created_at}</div>
-                {(v.highlights||[]).map((h:string)=> <div key={h} className="text-[var(--muted)]">- {h}</div>)}
-              </div>
-            ))}
           </div>
-        </div>
-      )}
-    </div>
   )
 }
