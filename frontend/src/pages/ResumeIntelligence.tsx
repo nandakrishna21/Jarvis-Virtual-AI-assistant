@@ -134,15 +134,7 @@ export default function ResumeIntelligence() {
         {msg && <div className="mt-3 text-sm text-slate-200">{msg}</div>}
       </div>
 
-      {active?.looks_stub && (
-        <div className="glass rounded-2xl p-4 border border-amber-400/30 flex items-start gap-3">
-          <AlertTriangle size={18} className="text-amber-300 mt-0.5"/>
-          <div className="text-sm">
-            <div className="text-amber-200">This resume has very little extracted text ({active.text_length} chars)</div>
-            <div className="text-[var(--muted)] mt-1">Upload the real file or paste the full resume text below, then save it so matching and ATS checks are accurate.</div>
-          </div>
-        </div>
-      )}
+
 
       <div className="grid grid-cols-1 xl:grid-cols-[1.1fr_.9fr] gap-4">
         <div className="space-y-4">
