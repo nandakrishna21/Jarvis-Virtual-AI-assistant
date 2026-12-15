@@ -161,10 +161,12 @@ def _is_task_action(low: str) -> bool:
 
 
 def _is_application_action(low: str) -> bool:
-    if "application" not in low:
-        return False
     verbs = ["prepare", "apply", "draft", "create", "start", "submit"]
-    return any(v in low for v in verbs)
+    if "application" in low:
+        return any(v in low for v in verbs)
+    if "apply" in low and any(k in low for k in ("job", "jobs", "matched", "top match", "role")):
+        return True
+    return False
 
 
 def _extract_job_params(message: str) -> tuple[str, str]:
@@ -790,9 +792,9 @@ async def _handle_resume_generator(message: str, db) -> dict:
             plan=[
                 "Read your uploaded resume text, skills and structured sections",
                 "Parse the job description for title, company and required skills",
-                "Reorder your skills and bullets around those requirements",
-                "List any requirement you cannot show evidence for as a gap, not as a claim",
-                "Store the result as a new version you can download and review",
+                "Build an ATS-tailored resume from your real details",
+                "List any missing keywords as gaps (not invented claims)",
+                "Save a version you can download as DOCX/PDF",
                 "Do not submit anything to the employer",
             ],
             payload={"resume_id": rp.id, "jd": jd[:12000]},

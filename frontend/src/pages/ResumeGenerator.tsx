@@ -261,12 +261,12 @@ export default function ResumeGenerator() {
               <div className="text-sm text-cyan-200 font-medium mb-3">2. Resume source</div>
               <div className="grid grid-cols-2 gap-2 mb-3">
                 <button onClick={() => setMode('upload')} className={`rounded-xl border p-3 text-left transition ${mode === 'upload' ? 'border-cyan-400/40 bg-cyan-500/10' : 'border-[var(--border-soft)] bg-black/10 hover:bg-white/5'}`}>
-                  <div className="flex items-center gap-2 text-sm text-slate-100"><Upload size={15} /> Upload resume</div>
-                  <div className="text-[11px] text-[var(--muted)] mt-1">Use existing PDF/DOCX/TXT.</div>
+                  <div className="flex items-center gap-2 text-sm text-slate-100"><Upload size={15} /> Upload & tailor resume</div>
+                  <div className="text-[11px] text-[var(--muted)] mt-1">Upload existing PDF/DOCX/TXT and match to JD.</div>
                 </button>
                 <button onClick={() => { setMode('build'); loadDetails() }} className={`rounded-xl border p-3 text-left transition ${mode === 'build' ? 'border-cyan-400/40 bg-cyan-500/10' : 'border-[var(--border-soft)] bg-black/10 hover:bg-white/5'}`}>
-                  <div className="flex items-center gap-2 text-sm text-slate-100"><Wand2 size={15} /> Build with AI</div>
-                  <div className="text-[11px] text-[var(--muted)] mt-1">Enter details and tailor to JD.</div>
+                  <div className="flex items-center gap-2 text-sm text-slate-100"><Wand2 size={15} /> AI Resume Builder</div>
+                  <div className="text-[11px] text-[var(--muted)] mt-1">Create/edit details and generate a JD-based resume.</div>
                 </button>
               </div>
               <div className="rounded-lg border border-[var(--border-soft)] bg-black/20 p-3 mb-3">
@@ -288,9 +288,9 @@ export default function ResumeGenerator() {
               )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button onClick={() => runAts(false)} disabled={busy || !jd.trim()} className="px-4 py-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50 inline-flex items-center gap-2"><Target size={14} />{busy ? 'Checking...' : 'Check ATS score'}</button>
-                <button onClick={() => runAts(true)} disabled={busy || !jd.trim()} className="px-4 py-2 rounded-lg border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50 inline-flex items-center gap-2"><FileText size={14} />Save & download</button>
+                <button onClick={() => runAts(true)} disabled={busy || !jd.trim()} className="px-4 py-2 rounded-lg border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50 inline-flex items-center gap-2"><FileText size={14} />Generate & save DOCX/PDF</button>
               </div>
-              <div className="mt-2 text-[11px] text-[var(--muted)]">Save creates a tailored version you can download as DOCX/PDF/TXT.</div>
+              <div className="mt-2 text-[11px] text-[var(--muted)]">Voice: say "generate resume from this job description ..." then approve. Download appears here as DOCX/PDF/TXT.</div>
             </div>
           </div>
 

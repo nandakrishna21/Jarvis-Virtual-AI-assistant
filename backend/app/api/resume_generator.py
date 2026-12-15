@@ -33,7 +33,14 @@ def _active_resume(db: Session) -> ResumeProfile | None:
     row = db.query(ResumeProfile).filter(ResumeProfile.is_active.is_(True)).order_by(ResumeProfile.id.desc()).first()
     if row:
         return row
-    return db.query(ResumeProfile).order_by(ResumeProfile.id.desc()).first()
+    row = db.query(ResumeProfile).order_by(ResumeProfile.id.desc()).first()
+    if row:
+        return row
+    row = ResumeProfile(raw_text="", extracted_skills="", is_active=True)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 @router.get("/resume-generator/jd")

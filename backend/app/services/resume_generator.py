@@ -311,6 +311,64 @@ async def build_resume_from_jd(db: Session, resume_id: int, jd_text: str,
     if not jd["text"]:
         return {"error": "paste a job description first"}
 
+    has_content = bool((facts.get("full_text") or "").strip() or facts.get("sections") or facts.get("skills"))
+    if not has_content:
+        target_role = (role or jd.get("title") or "Target Role").strip()
+        target_company = (company or jd.get("company") or "").strip()
+        jd_skills = jd["skills"]
+        lines = [
+            "YOUR NAME",
+            "City, Country | email@example.com | phone | linkedin.com/in/you",
+            "",
+            f"Target role: {target_role}",
+        ]
+        if target_company:
+            lines.append(f"Company: {target_company}")
+        lines += [
+            "",
+            "SUMMARY",
+            f"Motivated candidate targeting {target_role}. Add 2-3 real achievements and years of experience here.",
+            "",
+            "SKILLS",
+            ", ".join(jd_skills[:18]) if jd_skills else "Add your real skills here",
+            "",
+            "EXPERIENCE",
+            "Job Title - Company",
+            "Start - End | Location",
+            "- Add a real achievement with numbers/impact.",
+            "- Add a real responsibility relevant to this role.",
+            "",
+            "PROJECTS",
+            "Project Name - Tech used",
+            "- Add a real project and what you built.",
+            "",
+            "EDUCATION",
+            "Degree - Institution",
+            "Year | Location",
+            "",
+            "NOTE",
+            "Draft created from JD keywords. Replace placeholders and keep only true skills/experience before sending.",
+        ]
+        return {
+            "content": "\n".join(lines).strip() + "\n",
+            "analysis": {
+                "jd_skills": jd_skills,
+                "covered": [],
+                "gaps": jd_skills,
+                "coverage_pct": 0.0,
+                "resume_skills": [],
+                "min_years": jd.get("min_years", 0),
+                "title": jd.get("title", ""),
+                "company": jd.get("company", ""),
+            },
+            "match_score": 0.0,
+            "highlights": [
+                "Starter draft created from the job description",
+                "Add your real details, then re-check ATS to improve the score",
+            ],
+            "job": {"id": None, "title": jd.get("title", ""), "company": jd.get("company", ""), "location": jd.get("location", ""), "url": None},
+        }
+
     target_role = (role or jd.get("title") or "").strip()
     target_company = (company or jd.get("company") or "").strip()
     jd_skills = jd["skills"]
