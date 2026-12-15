@@ -239,7 +239,6 @@ export default function VoiceAgent() {
       const res = await api.post<any>('/voice/agent', { message: clean, history })
       const reply = res?.spoken || res?.reply || res?.error || 'I did not catch that. Please try again.'
       dispatch({ type: 'voice/turnEnd', payload: { id, assistant: reply, intent: res?.intent, needsApproval: !!res?.requires_approval, openUrl: res?.open_url, openLabel: res?.open_label, payload: res } })
-      if (res?.open_url) { try { window.open(res.open_url, '_blank', 'noopener,noreferrer') } catch {} }
       if (res?.error && !res?.reply) dispatch({ type: 'voice/error', payload: res.error })
       await speak(reply)
     } catch (e: any) {
