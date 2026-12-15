@@ -1,4 +1,4 @@
-"""Render a stored plain-text resume as a downloadable DOCX or PDF.
+﻿"""Render a stored plain-text resume as a downloadable DOCX or PDF.
 
 The stored ``DocumentVersion.content`` is deliberately plain text so it is easy
 to review and diff. This module only changes how it is presented: the words
@@ -12,7 +12,7 @@ DOCX_MEDIA = "application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 PDF_MEDIA = "application/pdf"
 TEXT_MEDIA = "text/plain; charset=utf-8"
 
-BULLET_RE = re.compile(r"^\s*(?:[-*•‣▪◦]|\d+[.)])\s+")
+BULLET_RE = re.compile(r"^\s*(?:[-*\u2022\u25CF\u25AA\u25A0\u2013\u2014]|\d+[.)])\s+")
 ACCENT = "0F766E"
 INK = "0B2B33"
 MUTED = "475569"
@@ -224,7 +224,7 @@ def render_pdf(content: str) -> bytes:
             story.append(HRFlowable(width="100%", thickness=0.7,
                                     color=colors.HexColor("#CBD5E1"), spaceAfter=4))
         elif kind == "bullet":
-            story.append(Paragraph(text, bullet_style, bulletText="•"))
+            story.append(Paragraph(text, bullet_style, bulletText="-"))
         elif kind == "note":
             story.append(Paragraph(text, note_style))
         else:
@@ -255,3 +255,4 @@ def export_row(row: dict, fmt: str = "txt") -> tuple[bytes, str, str]:
     version = row.get("version") or row.get("id")
     hint = f"{doc_type}_v{version}" if version else doc_type
     return export(row.get("content") or "", fmt, hint)
+

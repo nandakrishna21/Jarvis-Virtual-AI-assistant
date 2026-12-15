@@ -22,6 +22,7 @@ export default function ResumeGenerator() {
   const [tab, setTab] = useState<'ats' | 'builder'>('ats')
   const [mode, setMode] = useState<'upload' | 'build'>('upload')
   const [file, setFile] = useState<File | null>(null)
+  const [jdFile, setJdFile] = useState<File | null>(null)
   const [activeResume, setActiveResume] = useState<any>(null)
   const [skillInput, setSkillInput] = useState('')
   const [linkInput, setLinkInput] = useState('')
@@ -159,6 +160,22 @@ export default function ResumeGenerator() {
     try { await navigator.clipboard.writeText(gaps.join(', ')); setMsg('Missing keywords copied.') } catch { setMsg('Could not copy.') }
   }
 
+  async function uploadJd() {
+    if (!jdFile) return
+    setBusy(true); setMsg(null)
+    try {
+      const r = await uploadFile<any>('/resume-generator/jd-upload', jdFile)
+      if (r?.error) { setMsg(r.error); return }
+      setJd(r.jd || '')
+      if (r.title && !role) setRole(r.title)
+      if (r.company && !company) setCompany(r.company)
+      setJdFile(null)
+      setMsg(`JD loaded${r.filename ? ` from ${r.filename}` : ''}. ${r.skills?.length || 0} keywords detected.`)
+    } catch (e: any) {
+      setMsg(e?.message || 'Could not read JD file')
+    } finally { setBusy(false) }
+  }
+
   async function copyText() {
     const text = result?.content || ''
     if (!text) return
@@ -247,6 +264,10 @@ export default function ResumeGenerator() {
               <div className="flex items-center justify-between mb-2">
                 <div className="text-sm text-cyan-200 font-medium">1. Job description</div>
                 <div className="text-[11px] text-[var(--muted)]">{jd.trim().length} chars</div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
+                <input type="file" accept=".pdf,.docx,.txt" onChange={e => setJdFile(e.target.files?.[0] || null)} className="text-xs text-slate-300 flex-1" />
+                <button onClick={uploadJd} disabled={!jdFile || busy} className="px-3 py-2 rounded-lg border border-[var(--border-soft)] text-[var(--muted)] hover:text-cyan-200 disabled:opacity-50 inline-flex items-center gap-2 justify-center"><Upload size={14} />Load JD file</button>
               </div>
               <textarea value={jd} onChange={e => setJd(e.target.value)} rows={11}
                 placeholder={'Paste the full job description here.\n\nInclude responsibilities and required skills for the best keyword match.'}
